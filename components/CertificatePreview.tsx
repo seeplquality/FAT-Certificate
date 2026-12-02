@@ -34,37 +34,37 @@ function PageChrome({
     <div className="bg-white border border-slate-300 shadow-sm mx-auto w-full max-w-[794px] aspect-[210/297] p-4 sm:p-6 flex flex-col text-[#111] select-text">
       {/* Outer Black Frame matching original SEEPL Word document */}
       <div className="border border-black flex-1 flex flex-col justify-between p-3 sm:p-4">
-        <div>
-          {/* Header Table */}
-          <div className="grid grid-cols-[16%_54%_30%] border border-black mb-3">
-            <div className="border-r border-black p-1.5 flex items-center justify-center">
-              <img
-                src="/images/seepl-logo.jpg"
-                alt="SEEPL Logo"
-                className="h-11 w-11 object-contain"
-              />
-            </div>
-            <div className="border-r border-black p-2 flex items-center justify-center text-center">
-              <div className="font-bold text-xs sm:text-sm leading-snug tracking-tight uppercase">
-                FACTORY ACCEPTANCE TEST
-                <br />
-                CERTIFICATE
-              </div>
-            </div>
-            <div className="p-1.5 text-[9px] sm:text-[10px] font-bold leading-tight flex flex-col justify-center gap-0.5 break-all">
-              <div>DOC NO:</div>
-              <div>{payload.docNo}</div>
-              <div>REP.DATE : {repDate}</div>
-              <div>REP.NO:{payload.repNo}</div>
+        {/* Header Table — column boundaries align with content tables */}
+        <div className="grid grid-cols-[22%_48%_30%] border border-black shrink-0">
+          <div className="border-r border-black p-1.5 flex items-center justify-center">
+            <img
+              src="/images/seepl-logo.jpg"
+              alt="SEEPL Logo"
+              className="h-11 w-11 object-contain"
+            />
+          </div>
+          <div className="border-r border-black p-1.5 flex items-center justify-center text-center">
+            <div className="font-bold text-xs sm:text-sm leading-snug tracking-tight uppercase">
+              FACTORY ACCEPTANCE TEST
+              <br />
+              CERTIFICATE
             </div>
           </div>
+          <div className="p-1.5 text-[9px] sm:text-[10px] font-bold leading-tight flex flex-col justify-center gap-0.5 break-all">
+            <div>DOC NO:</div>
+            <div>{payload.docNo}</div>
+            <div>REP.DATE : {repDate}</div>
+            <div>REP.NO:{payload.repNo}</div>
+          </div>
+        </div>
 
-          {/* Page Body */}
+        {/* Page Body — any remaining page space centers content vertically */}
+        <div className="flex-1 flex flex-col justify-center py-2">
           {children}
         </div>
 
         {/* Footer */}
-        <div className="pt-2 mt-2 text-[8.5px] sm:text-[9px] font-bold leading-snug flex items-end justify-between gap-2">
+        <div className="pt-1.5 text-[8.5px] sm:text-[9px] font-bold leading-snug flex items-end justify-between gap-2 shrink-0">
           <div>
             <div>{settings.footerLine1}</div>
             <div>
@@ -139,7 +139,7 @@ export default function CertificatePreview({
           </tbody>
         </table>
 
-        <div className="font-bold text-[10px] sm:text-[11px] mt-2.5 mb-1">
+        <div className="font-bold text-[10px] sm:text-[11px] mt-1.5 mb-1">
           TECHNICAL DETAILS:
         </div>
 
@@ -147,10 +147,10 @@ export default function CertificatePreview({
         <table className="w-full border-collapse border border-black text-[9.5px] sm:text-[10.5px]">
           <tbody>
             <tr>
-              <td className="border border-black p-1.5 w-[23%]">Panel Standard</td>
-              <td className="border border-black p-1.5 w-[27%]">{payload.panelStandard}</td>
-              <td className="border border-black p-1.5 w-[23%]">{payload.incomerLabel}</td>
-              <td className="border border-black p-1.5 w-[27%]">
+              <td className="border border-black p-1.5 w-[22%]">Panel Standard</td>
+              <td className="border border-black p-1.5 w-[28%]">{payload.panelStandard}</td>
+              <td className="border border-black p-1.5 w-[22%]">{payload.incomerLabel}</td>
+              <td className="border border-black p-1.5 w-[28%]">
                 {payload.incomerDescription || "—"}
               </td>
             </tr>
@@ -217,8 +217,8 @@ export default function CertificatePreview({
           <tbody>
             {payload.testDetails.map((item, idx) => (
               <tr key={idx}>
-                <td className="border border-black p-1 text-center w-[12%]">{idx + 1}</td>
-                <td className="border border-black p-1">{item}</td>
+                <td className="border border-black p-1.5 text-center w-[22%]">{idx + 1}</td>
+                <td className="border border-black p-1.5 w-[78%]">{item}</td>
               </tr>
             ))}
           </tbody>
@@ -229,7 +229,7 @@ export default function CertificatePreview({
       {/* PAGE 2 */}
       {(activePage === "ALL" || activePage === 2) && (
       <PageChrome payload={payload} settings={settings} pageNumber={2} totalPages={3}>
-        <div className="font-bold text-[11px] sm:text-xs underline mb-3 mt-1">
+        <div className="font-bold text-[11px] sm:text-xs underline mb-1.5">
           1. GENERAL AND FUNCTIONAL CHECKS
         </div>
 
@@ -252,21 +252,39 @@ export default function CertificatePreview({
               <td rowSpan={3} className="border border-black p-1.5 align-middle">
                 Dimension of Panel as per GA drawing
               </td>
-              <td className="border border-black p-1 text-center">
-                Height with base : {payload.checks.dimensionHeightWithBase || "—"}
+              <td className="border border-black px-2 py-1">
+                <div className="mx-auto w-[195px] grid grid-cols-[104px_12px_1fr] items-center text-left">
+                  <span>Height with base</span>
+                  <span className="text-center">:</span>
+                  <span className="pl-1.5">
+                    {payload.checks.dimensionHeightWithBase || "—"}
+                  </span>
+                </div>
               </td>
               <td rowSpan={3} className="border border-black p-1.5 text-center align-middle">
                 {payload.checks.dimensionRemarks}
               </td>
             </tr>
             <tr>
-              <td className="border border-black p-1 text-center">
-                Width without door : {payload.checks.dimensionWidthWithoutDoor || "—"}
+              <td className="border border-black px-2 py-1">
+                <div className="mx-auto w-[195px] grid grid-cols-[104px_12px_1fr] items-center text-left">
+                  <span>Width without door</span>
+                  <span className="text-center">:</span>
+                  <span className="pl-1.5">
+                    {payload.checks.dimensionWidthWithoutDoor || "—"}
+                  </span>
+                </div>
               </td>
             </tr>
             <tr>
-              <td className="border border-black p-1 text-center">
-                Depth without door : {payload.checks.dimensionDepthWithoutDoor || "—"}
+              <td className="border border-black px-2 py-1">
+                <div className="mx-auto w-[195px] grid grid-cols-[104px_12px_1fr] items-center text-left">
+                  <span>Depth without door</span>
+                  <span className="text-center">:</span>
+                  <span className="pl-1.5">
+                    {payload.checks.dimensionDepthWithoutDoor || "—"}
+                  </span>
+                </div>
               </td>
             </tr>
 
@@ -293,10 +311,24 @@ export default function CertificatePreview({
               <td className="border border-black p-1.5 font-medium">
                 MAIN BUSBAR DETAILS
               </td>
-              <td className="border border-black p-1.5 font-mono text-[9px] sm:text-[10px] leading-relaxed">
-                <div>PHASE&nbsp;&nbsp;&nbsp;: {payload.checks.busbarPhase}</div>
-                <div>NEUTRAL : {payload.checks.busbarNeutral}</div>
-                <div>EARTH&nbsp;&nbsp;&nbsp;: {payload.checks.busbarEarth}</div>
+              <td className="border border-black p-1.5">
+                <div className="mx-auto w-fit max-w-full space-y-0.5 text-left">
+                  <div className="grid grid-cols-[54px_12px_1fr] items-center">
+                    <span>PHASE</span>
+                    <span className="text-center">:</span>
+                    <span className="pl-1.5">{payload.checks.busbarPhase}</span>
+                  </div>
+                  <div className="grid grid-cols-[54px_12px_1fr] items-center">
+                    <span>NEUTRAL</span>
+                    <span className="text-center">:</span>
+                    <span className="pl-1.5">{payload.checks.busbarNeutral}</span>
+                  </div>
+                  <div className="grid grid-cols-[54px_12px_1fr] items-center">
+                    <span>EARTH</span>
+                    <span className="text-center">:</span>
+                    <span className="pl-1.5">{payload.checks.busbarEarth}</span>
+                  </div>
+                </div>
               </td>
               <td className="border border-black p-1.5 text-center">
                 {payload.checks.busbarRemarks}
@@ -310,7 +342,7 @@ export default function CertificatePreview({
       {/* PAGE 3 */}
       {(activePage === "ALL" || activePage === 3) && (
       <PageChrome payload={payload} settings={settings} pageNumber={3} totalPages={3}>
-        <div className="font-bold text-[11px] sm:text-xs underline mb-2 mt-1">
+        <div className="font-bold text-[11px] sm:text-xs underline mb-1.5">
           2. ROUTINE TESTS;
         </div>
 
@@ -357,21 +389,21 @@ export default function CertificatePreview({
           </tbody>
         </table>
 
-        <div className="mt-2.5 text-[10px] sm:text-[11px]">
+        <div className="mt-1.5 text-[10px] sm:text-[11px]">
           Result: {payload.routineTestResult}
         </div>
 
-        <div className="font-bold text-[11px] sm:text-xs underline mt-4 mb-1.5">
+        <div className="font-bold text-[11px] sm:text-xs underline mt-2.5 mb-1">
           3. High Voltage Break Down Test:
         </div>
         <p className="text-[10px] sm:text-[11px] leading-snug">
           {payload.hvTestDescription}
         </p>
-        <div className="mt-2 text-[10px] sm:text-[11px]">
+        <div className="mt-1.5 text-[10px] sm:text-[11px]">
           RESULT : {payload.hvTestResult}
         </div>
 
-        <div className="font-bold text-[11px] sm:text-xs underline mt-4 mb-2">
+        <div className="font-bold text-[11px] sm:text-xs underline mt-2.5 mb-1.5">
           TEST REMARKS
         </div>
 

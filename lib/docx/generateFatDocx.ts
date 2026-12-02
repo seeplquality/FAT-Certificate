@@ -6,15 +6,21 @@ import {
   Document,
   Footer,
   Header,
+  HeightRule,
   ImageRun,
+  ISectionOptions,
   Packer,
-  PageBreak,
+  PageBorderDisplay,
+  PageBorderOffsetFrom,
   PageNumber,
   Paragraph,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
+  TabStopType,
   TextRun,
+  VerticalAlignSection,
   WidthType,
 } from "docx";
 import { resolveAssetBuffer } from "../blob";
@@ -24,6 +30,21 @@ import {
   FatCertificatePayload,
   ROUTINE_TEST_PHASES,
 } from "../types";
+
+// A4 Portrait in twips (dxa): 11906 x 16838; left/right margin 720 -> content width = 10466 dxa
+const CONTENT_WIDTH_DXA = 10466;
+const COL_22_DXA = 2303;
+const COL_28_DXA = 2930; // 2303 + 2930 + 2303 + 2930 = 10466
+const COL_48_DXA = 5023;
+const COL_30_DXA = CONTENT_WIDTH_DXA - COL_22_DXA - COL_48_DXA; // 3140 (22% | 48% | 30%)
+
+const CHECK_COL1_DXA = 3663; // 35%
+const CHECK_COL2_DXA = 4500; // 43%
+const CHECK_COL3_DXA = CONTENT_WIDTH_DXA - CHECK_COL1_DXA - CHECK_COL2_DXA; // 2303 (22%)
+
+const RT_COL1_DXA = 1256; // 12%
+const RT_COL2_DXA = 2093; // 20%
+const RT_COL3_DXA = CONTENT_WIDTH_DXA / 2 - RT_COL1_DXA - RT_COL2_DXA; // 1884 (18%) -> 50% | 50%
 
 const THIN_BORDER = {
   style: BorderStyle.SINGLE,
@@ -38,11 +59,18 @@ const ALL_BORDERS = {
   right: THIN_BORDER,
 } as const;
 
+const PAGE_BORDER = {
+  style: BorderStyle.SINGLE,
+  size: 6,
+  color: "000000",
+  space: 24,
+} as const;
+
 const CELL_MARGINS = {
-  top: 70,
-  bottom: 70,
-  left: 110,
-  right: 110,
+  top: 55,
+  bottom: 55,
+  left: 100,
+  right: 100,
 } as const;
 
 function loadLogoBuffer(): Buffer | null {
@@ -94,15 +122,15 @@ function p(
 function cell(
   children: Paragraph[],
   opts: {
-    widthPct?: number;
+    widthDxa?: number;
     rowSpan?: number;
     columnSpan?: number;
     vAlign?: "top" | "center" | "bottom";
   } = {}
 ): TableCell {
   return new TableCell({
-    width: opts.widthPct
-      ? { size: opts.widthPct, type: WidthType.PERCENTAGE }
+    width: opts.widthDxa
+      ? { size: opts.widthDxa, type: WidthType.DXA }
       : undefined,
     rowSpan: opts.rowSpan,
     columnSpan: opts.columnSpan,
@@ -111,6 +139,60 @@ function cell(
     borders: ALL_BORDERS,
     children,
   });
+}
+
+function row(cells: TableCell[], minHeightDxa: number): TableRow {
+  return new TableRow({
+    height: { value: minHeightDxa, rule: HeightRule.ATLEAST },
+    children: cells,
+  });
+}
+
+/**
+ * Estimates horizontal twips width for Arial 8.5pt (`size: 17`) so tab stops center
+ * `[Label]  :  [Value]` cleanly inside a cell with uniform spacing after `:`.
+ */
+function buildAlignedColonGroup(
+  pairs: Array<[string, string]>,
+  cellWidthDxa: number,
+  size = 17
+): Paragraph[] {
+  const usableW = Math.max(1200, cellWidthDxa - 200);
+  const avgCharDxa = Math.round(size * 5.2); // ~88 dxa per char at 8.5pt Arial
+  const maxLabelChars = Math.max(...pairs.map(([l]) => l.length));
+  const maxValChars = Math.max(...pairs.map(([, v]) => (v || "—").length));
+
+  const labelW = Math.min(Math.round(usableW * 0.52), maxLabelChars * avgCharDxa);
+  const gapBeforeColon = 100;
+  const colonW = 70;
+  const gapAfterColon = 150;
+  const valW = Math.min(usableW - labelW - gapBeforeColon - colonW - gapAfterColon, maxValChars * avgCharDxa);
+
+  const totalBlockW = labelW + gapBeforeColon + colonW + gapAfterColon + Math.max(400, valW);
+  const startIndent = Math.max(80, Math.round((usableW - totalBlockW) / 2));
+  const colonTabPos = startIndent + labelW + gapBeforeColon;
+  const valTabPos = colonTabPos + colonW + gapAfterColon;
+
+  return pairs.map(
+    ([label, value]) =>
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        indent: { left: startIndent },
+        spacing: { before: 15, after: 15 },
+        tabStops: [
+          { type: TabStopType.LEFT, position: colonTabPos },
+          { type: TabStopType.LEFT, position: valTabPos },
+        ],
+        children: [
+          new TextRun({
+            text: `${label}\t:\t${value || "—"}`,
+            size,
+            font: "Arial",
+            color: "111111",
+          }),
+        ],
+      })
+  );
 }
 
 export async function generateFatDocxBuffer(
@@ -126,121 +208,128 @@ export async function generateFatDocxBuffer(
   const logoBuffer = loadLogoBuffer();
   const repDate = formatDisplayDate(payload.certificateDate);
 
-  // Header Table (appears on all pages)
-  const headerTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [
-      new TableRow({
-        children: [
-          cell(
-            [
-              logoBuffer
-                ? new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    children: [
-                      new ImageRun({
-                        type: "jpg",
-                        data: logoBuffer,
-                        transformation: { width: 52, height: 48 },
-                      }),
-                    ],
-                  })
-                : p("SEEPL", { bold: true, align: AlignmentType.CENTER }),
-            ],
-            { widthPct: 16 }
-          ),
-          cell(
-            [
-              p("FACTORY ACCEPTANCE TEST", {
-                bold: true,
-                size: 26,
-                align: AlignmentType.CENTER,
-              }),
-              p("CERTIFICATE", {
-                bold: true,
-                size: 26,
-                align: AlignmentType.CENTER,
-              }),
-            ],
-            { widthPct: 54 }
-          ),
-          cell(
-            [
-              p("DOC NO:", { bold: true, size: 16 }),
-              p(payload.docNo, { bold: true, size: 16 }),
-              p(`REP.DATE : ${repDate}`, { bold: true, size: 16 }),
-              p(`REP.NO:${payload.repNo}`, { bold: true, size: 16 }),
-            ],
-            { widthPct: 30 }
-          ),
-        ],
-      }),
-    ],
-  });
+  function createHeaderTable(): Table {
+    return new Table({
+      width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+      columnWidths: [COL_22_DXA, COL_48_DXA, COL_30_DXA],
+      layout: TableLayoutType.FIXED,
+      rows: [
+        row(
+          [
+            cell(
+              [
+                logoBuffer
+                  ? new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [
+                        new ImageRun({
+                          type: "jpg",
+                          data: logoBuffer,
+                          transformation: { width: 50, height: 46 },
+                        }),
+                      ],
+                    })
+                  : p("SEEPL", { bold: true, align: AlignmentType.CENTER }),
+              ],
+              { widthDxa: COL_22_DXA }
+            ),
+            cell(
+              [
+                p("FACTORY ACCEPTANCE TEST", {
+                  bold: true,
+                  size: 26,
+                  align: AlignmentType.CENTER,
+                }),
+                p("CERTIFICATE", {
+                  bold: true,
+                  size: 26,
+                  align: AlignmentType.CENTER,
+                }),
+              ],
+              { widthDxa: COL_48_DXA }
+            ),
+            cell(
+              [
+                p("DOC NO:", { bold: true, size: 16 }),
+                p(payload.docNo, { bold: true, size: 16 }),
+                p(`REP.DATE : ${repDate}`, { bold: true, size: 16 }),
+                p(`REP.NO:${payload.repNo}`, { bold: true, size: 16 }),
+              ],
+              { widthDxa: COL_30_DXA }
+            ),
+          ],
+          1040
+        ),
+      ],
+    });
+  }
 
-  // Footer (appears on all pages)
-  const docFooter = new Footer({
-    children: [
-      new Paragraph({
-        spacing: { before: 80, after: 20 },
-        children: [
-          new TextRun({
-            text: settings.footerLine1,
-            bold: true,
-            size: 14,
-            font: "Arial",
-          }),
-        ],
-      }),
-      new Paragraph({
-        spacing: { before: 0, after: 0 },
-        children: [
-          new TextRun({
-            text: `${settings.footerLine2} Email ID: `,
-            bold: true,
-            size: 14,
-            font: "Arial",
-          }),
-          new TextRun({
-            text: settings.footerEmail,
-            bold: true,
-            size: 14,
-            font: "Arial",
-            color: "0B4DB8",
-            underline: {},
-          }),
-          new TextRun({
-            text: "    Page ",
-            size: 14,
-            font: "Arial",
-            color: "555555",
-          }),
-          new TextRun({
-            children: [PageNumber.CURRENT],
-            size: 14,
-            font: "Arial",
-            color: "555555",
-          }),
-          new TextRun({
-            text: " of ",
-            size: 14,
-            font: "Arial",
-            color: "555555",
-          }),
-          new TextRun({
-            children: [PageNumber.TOTAL_PAGES],
-            size: 14,
-            font: "Arial",
-            color: "555555",
-          }),
-        ],
-      }),
-    ],
-  });
+  function createFooter(): Footer {
+    return new Footer({
+      children: [
+        new Paragraph({
+          spacing: { before: 40, after: 20 },
+          children: [
+            new TextRun({
+              text: settings.footerLine1,
+              bold: true,
+              size: 14,
+              font: "Arial",
+            }),
+          ],
+        }),
+        new Paragraph({
+          spacing: { before: 0, after: 0 },
+          children: [
+            new TextRun({
+              text: `${settings.footerLine2} Email ID: `,
+              bold: true,
+              size: 14,
+              font: "Arial",
+            }),
+            new TextRun({
+              text: settings.footerEmail,
+              bold: true,
+              size: 14,
+              font: "Arial",
+              color: "0B4DB8",
+              underline: {},
+            }),
+            new TextRun({
+              text: "    Page ",
+              size: 14,
+              font: "Arial",
+              color: "555555",
+            }),
+            new TextRun({
+              children: [PageNumber.CURRENT],
+              size: 14,
+              font: "Arial",
+              color: "555555",
+            }),
+            new TextRun({
+              text: " of ",
+              size: 14,
+              font: "Arial",
+              color: "555555",
+            }),
+            new TextRun({
+              children: [PageNumber.TOTAL_PAGES],
+              size: 14,
+              font: "Arial",
+              color: "555555",
+            }),
+          ],
+        }),
+      ],
+    });
+  }
 
-  // PAGE 1: General Info, Technical Details, Test Detail
+  // PAGE 1 tables (exact shared 22% | 28% | 22% | 28% grid matching Header 22%)
   const generalInfoTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [COL_22_DXA, COL_28_DXA, COL_22_DXA, COL_28_DXA],
+    layout: TableLayoutType.FIXED,
     rows: [
       [
         "PANEL DESCRIPTION",
@@ -256,21 +345,23 @@ export async function generateFatDocxBuffer(
         payload.qualityAssurancePlan,
       ],
       ["SEEPL.WO.NO", payload.workOrderNo || "—", "DATE", repDate],
-    ].map(
-      ([l1, v1, l2, v2]) =>
-        new TableRow({
-          children: [
-            cell([p(l1, { bold: true, size: 17 })], { widthPct: 22 }),
-            cell([p(v1, { size: 17 })], { widthPct: 28 }),
-            cell([p(l2, { bold: true, size: 17 })], { widthPct: 22 }),
-            cell([p(v2, { size: 17 })], { widthPct: 28 }),
-          ],
-        })
+    ].map(([l1, v1, l2, v2]) =>
+      row(
+        [
+          cell([p(l1, { bold: true, size: 17 })], { widthDxa: COL_22_DXA }),
+          cell([p(v1, { size: 17 })], { widthDxa: COL_28_DXA }),
+          cell([p(l2, { bold: true, size: 17 })], { widthDxa: COL_22_DXA }),
+          cell([p(v2, { size: 17 })], { widthDxa: COL_28_DXA }),
+        ],
+        520
+      )
     ),
   });
 
   const technicalDetailsTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [COL_22_DXA, COL_28_DXA, COL_22_DXA, COL_28_DXA],
+    layout: TableLayoutType.FIXED,
     rows: [
       [
         "Panel Standard",
@@ -316,76 +407,98 @@ export async function generateFatDocxBuffer(
         payload.paintType,
       ],
       ["System", payload.system, "Paint Shade", payload.paintShade],
-    ].map(
-      ([l1, v1, l2, v2]) =>
-        new TableRow({
-          children: [
-            cell([p(l1, { size: 17 })], { widthPct: 23 }),
-            cell([p(v1, { size: 17 })], { widthPct: 27 }),
-            cell([p(l2, { size: 17 })], { widthPct: 23 }),
-            cell([p(v2, { size: 17 })], { widthPct: 27 }),
-          ],
-        })
+    ].map(([l1, v1, l2, v2]) =>
+      row(
+        [
+          cell([p(l1, { size: 17 })], { widthDxa: COL_22_DXA }),
+          cell([p(v1, { size: 17 })], { widthDxa: COL_28_DXA }),
+          cell([p(l2, { size: 17 })], { widthDxa: COL_22_DXA }),
+          cell([p(v2, { size: 17 })], { widthDxa: COL_28_DXA }),
+        ],
+        450
+      )
     ),
   });
 
   const testDetailTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [COL_22_DXA, CONTENT_WIDTH_DXA - COL_22_DXA],
+    layout: TableLayoutType.FIXED,
     rows: [
-      new TableRow({
-        children: [
-          cell([p("TEST DETAIL", { bold: true, size: 18 })], { columnSpan: 2 }),
+      row(
+        [
+          cell([p("TEST DETAIL", { bold: true, size: 18 })], {
+            columnSpan: 2,
+          }),
         ],
-      }),
-      ...payload.testDetails.map(
-        (item, idx) =>
-          new TableRow({
-            children: [
-              cell([p(String(idx + 1), { size: 17, align: AlignmentType.CENTER })], {
-                widthPct: 12,
-              }),
-              cell([p(item, { size: 18 })], { widthPct: 88 }),
-            ],
-          })
+        440
+      ),
+      ...payload.testDetails.map((item, idx) =>
+        row(
+          [
+            cell([p(String(idx + 1), { size: 17, align: AlignmentType.CENTER })], {
+              widthDxa: COL_22_DXA,
+            }),
+            cell([p(item, { size: 18 })], {
+              widthDxa: CONTENT_WIDTH_DXA - COL_22_DXA,
+            }),
+          ],
+          430
+        )
       ),
     ],
   });
 
-  // PAGE 2: General and Functional Checks
+  // PAGE 2: General & Functional Checks (with centered colon-aligned Dimensions & Busbars)
+  const dimParagraphs = buildAlignedColonGroup(
+    [
+      ["Height with base", payload.checks.dimensionHeightWithBase],
+      ["Width without door", payload.checks.dimensionWidthWithoutDoor],
+      ["Depth without door", payload.checks.dimensionDepthWithoutDoor],
+    ],
+    CHECK_COL2_DXA,
+    17
+  );
+
+  const busbarParagraphs = buildAlignedColonGroup(
+    [
+      ["PHASE", payload.checks.busbarPhase],
+      ["NEUTRAL", payload.checks.busbarNeutral],
+      ["EARTH", payload.checks.busbarEarth],
+    ],
+    CHECK_COL2_DXA,
+    17
+  );
+
   const checksTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [CHECK_COL1_DXA, CHECK_COL2_DXA, CHECK_COL3_DXA],
+    layout: TableLayoutType.FIXED,
     rows: [
-      new TableRow({
-        children: [
+      row(
+        [
           cell(
             [p("Description", { bold: true, size: 18, align: AlignmentType.CENTER })],
-            { widthPct: 35 }
+            { widthDxa: CHECK_COL1_DXA }
           ),
           cell(
             [p("Observation", { bold: true, size: 18, align: AlignmentType.CENTER })],
-            { widthPct: 43 }
+            { widthDxa: CHECK_COL2_DXA }
           ),
           cell(
             [p("Remarks", { bold: true, size: 18, align: AlignmentType.CENTER })],
-            { widthPct: 22 }
+            { widthDxa: CHECK_COL3_DXA }
           ),
         ],
-      }),
-      new TableRow({
-        children: [
+        480
+      ),
+      row(
+        [
           cell([p("Dimension of Panel as per GA drawing", { size: 17 })], {
-            widthPct: 35,
+            widthDxa: CHECK_COL1_DXA,
             rowSpan: 3,
           }),
-          cell(
-            [
-              p(
-                `Height with base : ${payload.checks.dimensionHeightWithBase || "—"}`,
-                { size: 17, align: AlignmentType.CENTER }
-              ),
-            ],
-            { widthPct: 43 }
-          ),
+          cell([dimParagraphs[0]], { widthDxa: CHECK_COL2_DXA }),
           cell(
             [
               p(payload.checks.dimensionRemarks, {
@@ -393,36 +506,13 @@ export async function generateFatDocxBuffer(
                 align: AlignmentType.CENTER,
               }),
             ],
-            { widthPct: 22, rowSpan: 3 }
+            { widthDxa: CHECK_COL3_DXA, rowSpan: 3 }
           ),
         ],
-      }),
-      new TableRow({
-        children: [
-          cell(
-            [
-              p(
-                `Width without door : ${payload.checks.dimensionWidthWithoutDoor || "—"}`,
-                { size: 17, align: AlignmentType.CENTER }
-              ),
-            ],
-            { widthPct: 43 }
-          ),
-        ],
-      }),
-      new TableRow({
-        children: [
-          cell(
-            [
-              p(
-                `Depth without door : ${payload.checks.dimensionDepthWithoutDoor || "—"}`,
-                { size: 17, align: AlignmentType.CENTER }
-              ),
-            ],
-            { widthPct: 43 }
-          ),
-        ],
-      }),
+        380
+      ),
+      row([cell([dimParagraphs[1]], { widthDxa: CHECK_COL2_DXA })], 380),
+      row([cell([dimParagraphs[2]], { widthDxa: CHECK_COL2_DXA })], 380),
       ...[
         [
           "Paint Thickness",
@@ -466,33 +556,26 @@ export async function generateFatDocxBuffer(
           payload.checks.functionalTestObs,
           payload.checks.functionalTestRemarks,
         ],
-      ].map(
-        ([desc, obs, rem]) =>
-          new TableRow({
-            children: [
-              cell([p(desc, { size: 17 })], { widthPct: 35 }),
-              cell([p(obs, { size: 17, align: AlignmentType.CENTER })], {
-                widthPct: 43,
-              }),
-              cell([p(rem, { size: 17, align: AlignmentType.CENTER })], {
-                widthPct: 22,
-              }),
-            ],
-          })
+      ].map(([desc, obs, rem]) =>
+        row(
+          [
+            cell([p(desc, { size: 17 })], { widthDxa: CHECK_COL1_DXA }),
+            cell([p(obs, { size: 17, align: AlignmentType.CENTER })], {
+              widthDxa: CHECK_COL2_DXA,
+            }),
+            cell([p(rem, { size: 17, align: AlignmentType.CENTER })], {
+              widthDxa: CHECK_COL3_DXA,
+            }),
+          ],
+          510
+        )
       ),
-      new TableRow({
-        children: [
+      row(
+        [
           cell([p("MAIN BUSBAR DETAILS", { bold: true, size: 17 })], {
-            widthPct: 35,
+            widthDxa: CHECK_COL1_DXA,
           }),
-          cell(
-            [
-              p(`PHASE   : ${payload.checks.busbarPhase}`, { size: 17 }),
-              p(`NEUTRAL : ${payload.checks.busbarNeutral}`, { size: 17 }),
-              p(`EARTH   : ${payload.checks.busbarEarth}`, { size: 17 }),
-            ],
-            { widthPct: 43 }
-          ),
+          cell(busbarParagraphs, { widthDxa: CHECK_COL2_DXA }),
           cell(
             [
               p(payload.checks.busbarRemarks, {
@@ -500,25 +583,35 @@ export async function generateFatDocxBuffer(
                 align: AlignmentType.CENTER,
               }),
             ],
-            { widthPct: 22 }
+            { widthDxa: CHECK_COL3_DXA }
           ),
         ],
-      }),
+        1120
+      ),
     ],
   });
 
-  // PAGE 3: Routine Tests, HV Test, Remarks, Signatures, Seal
+  // PAGE 3: Routine Tests (50% | 50%) & Remarks (22% | 48% | 30%)
   const routineTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [
+      RT_COL1_DXA,
+      RT_COL2_DXA,
+      RT_COL3_DXA,
+      RT_COL1_DXA,
+      RT_COL2_DXA,
+      RT_COL3_DXA,
+    ],
+    layout: TableLayoutType.FIXED,
     rows: [
-      new TableRow({
-        children: [
+      row(
+        [
           cell([p("PHASES", { bold: true, size: 16, align: AlignmentType.CENTER })], {
-            widthPct: 12,
+            widthDxa: RT_COL1_DXA,
           }),
           cell(
             [p("READINGS", { bold: true, size: 16, align: AlignmentType.CENTER })],
-            { widthPct: 20 }
+            { widthDxa: RT_COL2_DXA }
           ),
           cell(
             [
@@ -538,14 +631,14 @@ export async function generateFatDocxBuffer(
                 align: AlignmentType.CENTER,
               }),
             ],
-            { widthPct: 18, rowSpan: ROUTINE_TEST_PHASES.length + 1 }
+            { widthDxa: RT_COL3_DXA, rowSpan: ROUTINE_TEST_PHASES.length + 1 }
           ),
           cell([p("PHASES", { bold: true, size: 16, align: AlignmentType.CENTER })], {
-            widthPct: 12,
+            widthDxa: RT_COL1_DXA,
           }),
           cell(
             [p("READINGS", { bold: true, size: 16, align: AlignmentType.CENTER })],
-            { widthPct: 20 }
+            { widthDxa: RT_COL2_DXA }
           ),
           cell(
             [
@@ -565,60 +658,68 @@ export async function generateFatDocxBuffer(
                 align: AlignmentType.CENTER,
               }),
             ],
-            { widthPct: 18, rowSpan: ROUTINE_TEST_PHASES.length + 1 }
+            { widthDxa: RT_COL3_DXA, rowSpan: ROUTINE_TEST_PHASES.length + 1 }
           ),
         ],
-      }),
-      ...ROUTINE_TEST_PHASES.map(
-        (phase) =>
-          new TableRow({
-            children: [
-              cell([p(phase, { size: 17, align: AlignmentType.CENTER })], {
-                widthPct: 12,
-              }),
-              cell(
-                [
-                  p(payload.beforeHvReadings[phase] || "", {
-                    size: 17,
-                    align: AlignmentType.CENTER,
-                  }),
-                ],
-                { widthPct: 20 }
-              ),
-              cell([p(phase, { size: 17, align: AlignmentType.CENTER })], {
-                widthPct: 12,
-              }),
-              cell(
-                [
-                  p(payload.afterHvReadings[phase] || "", {
-                    size: 17,
-                    align: AlignmentType.CENTER,
-                  }),
-                ],
-                { widthPct: 20 }
-              ),
-            ],
-          })
+        420
+      ),
+      ...ROUTINE_TEST_PHASES.map((phase) =>
+        row(
+          [
+            cell([p(phase, { size: 17, align: AlignmentType.CENTER })], {
+              widthDxa: RT_COL1_DXA,
+            }),
+            cell(
+              [
+                p(payload.beforeHvReadings[phase] || "", {
+                  size: 17,
+                  align: AlignmentType.CENTER,
+                }),
+              ],
+              { widthDxa: RT_COL2_DXA }
+            ),
+            cell([p(phase, { size: 17, align: AlignmentType.CENTER })], {
+              widthDxa: RT_COL1_DXA,
+            }),
+            cell(
+              [
+                p(payload.afterHvReadings[phase] || "", {
+                  size: 17,
+                  align: AlignmentType.CENTER,
+                }),
+              ],
+              { widthDxa: RT_COL2_DXA }
+            ),
+          ],
+          410
+        )
       ),
     ],
   });
 
   const remarksTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: [COL_22_DXA, COL_48_DXA, COL_30_DXA],
+    layout: TableLayoutType.FIXED,
     rows: [
-      new TableRow({
-        children: [
+      row(
+        [
           cell([p(payload.testRemarksText, { size: 18 })], { columnSpan: 2 }),
           cell(
             [p("Signature", { bold: true, size: 18, align: AlignmentType.CENTER })],
-            { widthPct: 30 }
+            { widthDxa: COL_30_DXA }
           ),
         ],
-      }),
-      new TableRow({
-        children: [
-          cell([p("Tested By", { bold: true, size: 18 })], { widthPct: 22 }),
-          cell([p(payload.testedBy || "—", { size: 18 })], { widthPct: 48 }),
+        460
+      ),
+      row(
+        [
+          cell([p("Tested By", { bold: true, size: 18 })], {
+            widthDxa: COL_22_DXA,
+          }),
+          cell([p(payload.testedBy || "—", { size: 18 })], {
+            widthDxa: COL_48_DXA,
+          }),
           cell(
             [
               testedSigAsset
@@ -628,20 +729,25 @@ export async function generateFatDocxBuffer(
                       new ImageRun({
                         type: docxImageType(testedSigAsset.mimeType),
                         data: testedSigAsset.buffer,
-                        transformation: { width: 110, height: 38 },
+                        transformation: { width: 108, height: 36 },
                       }),
                     ],
                   })
                 : p("", { size: 18 }),
             ],
-            { widthPct: 30 }
+            { widthDxa: COL_30_DXA }
           ),
         ],
-      }),
-      new TableRow({
-        children: [
-          cell([p("Witnessed by", { bold: true, size: 18 })], { widthPct: 22 }),
-          cell([p(payload.witnessedBy || "—", { size: 18 })], { widthPct: 48 }),
+        820
+      ),
+      row(
+        [
+          cell([p("Witnessed by", { bold: true, size: 18 })], {
+            widthDxa: COL_22_DXA,
+          }),
+          cell([p(payload.witnessedBy || "—", { size: 18 })], {
+            widthDxa: COL_48_DXA,
+          }),
           cell(
             [
               witnessedSigAsset
@@ -651,116 +757,140 @@ export async function generateFatDocxBuffer(
                       new ImageRun({
                         type: docxImageType(witnessedSigAsset.mimeType),
                         data: witnessedSigAsset.buffer,
-                        transformation: { width: 110, height: 38 },
+                        transformation: { width: 108, height: 36 },
                       }),
                     ],
                   })
                 : p("", { size: 18 }),
             ],
-            { widthPct: 30 }
+            { widthDxa: COL_30_DXA }
           ),
         ],
-      }),
-      new TableRow({
-        children: [
-          cell([p("Date", { bold: true, size: 18 })], { widthPct: 22 }),
-          cell([p(repDate, { size: 18 })], { widthPct: 48 }),
-          cell([p("", { size: 18 })], { widthPct: 30 }),
+        820
+      ),
+      row(
+        [
+          cell([p("Date", { bold: true, size: 18 })], { widthDxa: COL_22_DXA }),
+          cell([p(repDate, { size: 18 })], { widthDxa: COL_48_DXA }),
+          cell([p("", { size: 18 })], { widthDxa: COL_30_DXA }),
         ],
-      }),
+        460
+      ),
     ],
   });
 
-  const doc = new Document({
-    sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 }, // A4 Portrait
-            margin: {
-              top: 1750,
-              bottom: 1150,
-              left: 720,
-              right: 720,
-              header: 420,
-              footer: 420,
+  function buildPageSection(children: ISectionOptions["children"]): ISectionOptions {
+    return {
+      properties: {
+        verticalAlign: VerticalAlignSection.CENTER,
+        page: {
+          size: { width: 11906, height: 16838 }, // A4 Portrait
+          margin: {
+            top: 1580,
+            bottom: 1080,
+            left: 720,
+            right: 720,
+            header: 450,
+            footer: 420,
+          },
+          borders: {
+            pageBorders: {
+              display: PageBorderDisplay.ALL_PAGES,
+              offsetFrom: PageBorderOffsetFrom.PAGE,
             },
+            pageBorderTop: PAGE_BORDER,
+            pageBorderRight: PAGE_BORDER,
+            pageBorderBottom: PAGE_BORDER,
+            pageBorderLeft: PAGE_BORDER,
           },
         },
-        headers: {
-          default: new Header({
-            children: [headerTable, p("", { spaceAfter: 60 })],
-          }),
-        },
-        footers: {
-          default: docFooter,
-        },
-        children: [
-          // Page 1
-          generalInfoTable,
-          p("TECHNICAL DETAILS:", { bold: true, size: 19, spaceBefore: 160, spaceAfter: 80 }),
-          technicalDetailsTable,
-          p("", { spaceAfter: 60 }),
-          testDetailTable,
-          new Paragraph({ children: [new PageBreak()] }),
-
-          // Page 2
-          p("1.  GENERAL AND FUNCTIONAL CHECKS", {
-            bold: true,
-            size: 20,
-            underline: true,
-            spaceBefore: 60,
-            spaceAfter: 160,
-          }),
-          checksTable,
-          new Paragraph({ children: [new PageBreak()] }),
-
-          // Page 3
-          p("2.  ROUTINE TESTS;", {
-            bold: true,
-            size: 20,
-            underline: true,
-            spaceBefore: 60,
-            spaceAfter: 120,
-          }),
-          routineTable,
-          p(`Result: ${payload.routineTestResult}`, {
-            size: 18,
-            spaceBefore: 140,
-            spaceAfter: 180,
-          }),
-          p("3.  High Voltage Break Down Test:", {
-            bold: true,
-            size: 20,
-            underline: true,
-            spaceAfter: 100,
-          }),
-          p(payload.hvTestDescription, { size: 18, spaceAfter: 100 }),
-          p(`RESULT : ${payload.hvTestResult}`, { size: 18, spaceAfter: 180 }),
-          p("TEST REMARKS", {
-            bold: true,
-            size: 20,
-            underline: true,
-            spaceAfter: 120,
-          }),
-          remarksTable,
-          ...(sealAsset
-            ? [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { before: 220, after: 0 },
-                  children: [
-                    new ImageRun({
-                      type: docxImageType(sealAsset.mimeType),
-                      data: sealAsset.buffer,
-                      transformation: { width: 105, height: 105 },
-                    }),
-                  ],
-                }),
-              ]
-            : []),
-        ],
       },
+      headers: {
+        default: new Header({
+          children: [createHeaderTable()],
+        }),
+      },
+      footers: {
+        default: createFooter(),
+      },
+      children,
+    };
+  }
+
+  const doc = new Document({
+    sections: [
+      // Page 1 — centered vertically when space permits
+      buildPageSection([
+        generalInfoTable,
+        p("TECHNICAL DETAILS:", {
+          bold: true,
+          size: 19,
+          spaceBefore: 100,
+          spaceAfter: 60,
+        }),
+        technicalDetailsTable,
+        p("", { size: 6, spaceBefore: 20, spaceAfter: 20 }),
+        testDetailTable,
+      ]),
+
+      // Page 2 — centered vertically inside frame
+      buildPageSection([
+        p("1.  GENERAL AND FUNCTIONAL CHECKS", {
+          bold: true,
+          size: 20,
+          underline: true,
+          spaceBefore: 0,
+          spaceAfter: 100,
+        }),
+        checksTable,
+      ]),
+
+      // Page 3 — centered vertically inside frame
+      buildPageSection([
+        p("2.  ROUTINE TESTS;", {
+          bold: true,
+          size: 20,
+          underline: true,
+          spaceBefore: 0,
+          spaceAfter: 90,
+        }),
+        routineTable,
+        p(`Result: ${payload.routineTestResult}`, {
+          size: 18,
+          spaceBefore: 90,
+          spaceAfter: 120,
+        }),
+        p("3.  High Voltage Break Down Test:", {
+          bold: true,
+          size: 20,
+          underline: true,
+          spaceAfter: 70,
+        }),
+        p(payload.hvTestDescription, { size: 18, spaceAfter: 70 }),
+        p(`RESULT : ${payload.hvTestResult}`, { size: 18, spaceAfter: 120 }),
+        p("TEST REMARKS", {
+          bold: true,
+          size: 20,
+          underline: true,
+          spaceAfter: 90,
+        }),
+        remarksTable,
+        ...(sealAsset
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 140, after: 0 },
+                children: [
+                  new ImageRun({
+                    type: docxImageType(sealAsset.mimeType),
+                    data: sealAsset.buffer,
+                    transformation: { width: 100, height: 100 },
+                  }),
+                ],
+              }),
+            ]
+          : []),
+      ]),
     ],
   });
 

@@ -17,6 +17,7 @@ import {
 } from "../lib/db";
 import {
   createDefaultPayload,
+  DROPDOWN_OPTIONS,
   formatDisplayDate,
   generateRepNo,
   normalizeWorkOrderIdentifier,
@@ -48,6 +49,10 @@ describe("REP.NO Normalization & Generation", () => {
       "202605WI01/01/26-27"
     );
     assert.equal(formatDisplayDate("2026-11-27"), "27.11.2026");
+    assert.ok(DROPDOWN_OPTIONS.sheetThickness.includes("1.6 mm / 2.0 mm"));
+    assert.ok(
+      DROPDOWN_OPTIONS.sheetThickness.includes("1.6mm / 2.0 mm / 3.0 mm")
+    );
   });
 
   it("suggests unique report numbers when duplicates exist", () => {
