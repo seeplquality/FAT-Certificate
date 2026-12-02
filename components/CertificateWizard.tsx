@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Eye,
   FileCheck2,
+  FileSpreadsheet,
   FileText,
   History,
   Loader2,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import ComboboxInput from "./ComboboxInput";
 import CertificatePreview from "./CertificatePreview";
+import SignaturePad from "./SignaturePad";
 import {
   createDefaultPayload,
   createDefaultRoutineReadings,
@@ -93,8 +95,14 @@ export default function CertificateWizard({
   const [changeNote, setChangeNote] = useState<string>("");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [showLivePreview, setShowLivePreview] = useState<boolean>(false);
+  const [previewPage, setPreviewPage] = useState<1 | 2 | 3>(1);
+  const [showLivePreview, setShowLivePreview] = useState<boolean>(true);
   const [showRevisions, setShowRevisions] = useState<boolean>(false);
+
+  const goToStep = (nextStep: 1 | 2 | 3) => {
+    setStep(nextStep);
+    setPreviewPage(nextStep);
+  };
 
   // Google Sheets state
   const [sheetsData, setSheetsData] = useState<SheetsSyncResult | null>(null);
@@ -537,9 +545,9 @@ export default function CertificateWizard({
 
   return (
     <div className="space-y-5">
-      {/* Top Status / Revision Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Top Status / Excel & Apps Script Strip matching NCR 2.2 */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
               certStatus === "FINALIZED"
@@ -557,30 +565,77 @@ export default function CertificateWizard({
               : "Draft"}
           </span>
 
-          <div className="text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">DOC NO:</span>{" "}
-            {payload.docNo}
-          </div>
-          <div className="text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">REP.DATE:</span>{" "}
-            {repDateDisplay}
-          </div>
+          <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+            A4 strictly 3 Pages
+          </span>
+
           <div className="text-xs text-slate-600">
             <span className="font-semibold text-slate-800">REP.NO:</span>{" "}
-            <span className="font-mono font-semibold text-[#0f2b4c]">
+            <span className="font-mono font-semibold text-blue-700">
               {payload.repNo || "—"}
             </span>
+          </div>
+          <div className="text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">REP.DATE:</span>{" "}
+            {repDateDisplay}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => loadWorkOrders(true)}
+            disabled={sheetsLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition disabled:opacity-50"
+          >
+            {sheetsLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
+            Update Excel
+          </button>
+
+          {sheetsData && (
+            <>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                  sheetsData.source === "GOOGLE_SHEETS_LIVE"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : sheetsData.source === "OFFLINE_SNAPSHOT"
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-rose-50 text-rose-700 border-rose-200"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    sheetsData.source === "GOOGLE_SHEETS_LIVE"
+                      ? "bg-emerald-500"
+                      : sheetsData.source === "OFFLINE_SNAPSHOT"
+                      ? "bg-amber-500"
+                      : "bg-rose-500"
+                  }`}
+                />
+                {sheetsData.source === "GOOGLE_SHEETS_LIVE"
+                  ? "Apps Script Synced"
+                  : sheetsData.source === "OFFLINE_SNAPSHOT"
+                  ? "Snapshot Mode"
+                  : "Sheet Error"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
+                <span className="h-2 w-2 rounded-full bg-blue-500" />
+                {sheetsData.totalWorkOrders} orders
+              </span>
+            </>
+          )}
+
+          <button
+            type="button"
             onClick={() => setShowLivePreview((p) => !p)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            className="xl:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             <Eye className="h-3.5 w-3.5" />
-            {showLivePreview ? "Hide A4 Preview" : "Live A4 Preview"}
+            {showLivePreview ? "Hide Preview" : "Preview"}
           </button>
 
           {certificateId && (
@@ -588,17 +643,17 @@ export default function CertificateWizard({
               <button
                 type="button"
                 onClick={() => setShowRevisions((p) => !p)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 <History className="h-3.5 w-3.5" />
-                Revisions ({revisions.length || 1})
+                Rev ({revisions.length || 1})
               </button>
               {!readOnly && (
                 <button
                   type="button"
                   onClick={handleDuplicate}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   Duplicate
@@ -611,7 +666,7 @@ export default function CertificateWizard({
             type="button"
             onClick={openPdfPreviewFromPayload}
             disabled={pdfGenerating}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#173a66] bg-[#173a66]/5 text-xs font-semibold text-[#0f2b4c] hover:bg-[#173a66]/10 transition disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition disabled:opacity-60"
           >
             {pdfGenerating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -761,17 +816,17 @@ export default function CertificateWizard({
               <button
                 key={s.num}
                 type="button"
-                onClick={() => setStep(s.num)}
+                onClick={() => goToStep(s.num)}
                 className={`text-left px-3.5 py-2.5 rounded-lg border transition-all ${
                   active
-                    ? "bg-[#0f2b4c] text-white border-[#0f2b4c] shadow-xs"
+                    ? "bg-blue-600 text-white border-blue-600 shadow-xs"
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                 }`}
               >
                 <div className="text-xs font-bold tracking-wide">{s.title}</div>
                 <div
                   className={`text-[11px] mt-0.5 ${
-                    active ? "text-slate-200" : "text-slate-500"
+                    active ? "text-blue-100" : "text-slate-500"
                   }`}
                 >
                   {s.sub}
@@ -782,10 +837,10 @@ export default function CertificateWizard({
         </div>
       </div>
 
-      {/* Main Layout: Form + Optional Live A4 Preview */}
+      {/* Main Layout: Two-Column Studio (Form Left + Sticky Live Preview Right) */}
       <div
-        className={`grid gap-6 ${
-          showLivePreview ? "xl:grid-cols-[1fr_540px]" : "grid-cols-1"
+        className={`grid gap-6 items-start ${
+          showLivePreview ? "xl:grid-cols-[1.08fr_0.92fr]" : "grid-cols-1"
         }`}
       >
         {/* FORM PANEL */}
@@ -2103,6 +2158,15 @@ export default function CertificateWizard({
                         </label>
                       )}
                     </div>
+
+                    {!readOnly && (
+                      <SignaturePad
+                        label="Or Draw Tested By Sign"
+                        onSavePng={(file) =>
+                          handleUploadSignature(file, "TESTED_SIGNATURE")
+                        }
+                      />
+                    )}
                   </div>
 
                   {/* Witnessed By Card */}
@@ -2189,6 +2253,15 @@ export default function CertificateWizard({
                         </label>
                       )}
                     </div>
+
+                    {!readOnly && (
+                      <SignaturePad
+                        label="Or Draw Witnessed By Sign"
+                        onSavePng={(file) =>
+                          handleUploadSignature(file, "WITNESSED_SIGNATURE")
+                        }
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -2242,115 +2315,190 @@ export default function CertificateWizard({
             </div>
           )}
 
-          {/* Bottom Wizard Action Bar */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                disabled={step === 1}
-                onClick={() =>
-                  setStep((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3) : prev))
-                }
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={step === 3}
-                onClick={() =>
-                  setStep((prev) => (prev < 3 ? ((prev + 1) as 1 | 2 | 3) : prev))
-                }
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
-              >
-                Next
-                <ArrowRight className="h-4 w-4" />
-              </button>
+          {/* Bottom Wizard Action Bar matching NCR 2.2 */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={step === 1}
+                  onClick={() =>
+                    goToStep(step > 1 ? ((step - 1) as 1 | 2 | 3) : step)
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={step === 3}
+                  onClick={() =>
+                    goToStep(step < 3 ? ((step + 1) as 1 | 2 | 3) : step)
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
+                >
+                  Next
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {!readOnly && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => saveCertificate("DRAFT")}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition"
+                >
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  Save Draft
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {!readOnly && (
-                <>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => saveCertificate("DRAFT")}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#0f2b4c] bg-white text-sm font-semibold text-[#0f2b4c] hover:bg-slate-50 disabled:opacity-50 transition"
-                  >
-                    {saving ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4" />
-                    )}
-                    Save Draft
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={saving || pdfGenerating}
-                    onClick={() => saveCertificate("FINALIZED")}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0f2b4c] text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-50 shadow-xs transition"
-                  >
-                    {saving || pdfGenerating ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <FileCheck2 className="h-4 w-4" />
-                    )}
-                    Generate PDF
-                  </button>
-                </>
-              )}
-
-              {certificateId && (
-                <>
-                  <a
-                    href={`/api/certificates/${certificateId}/pdf?download=1`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-sm font-semibold text-white hover:bg-emerald-800 transition"
-                  >
+                <button
+                  type="button"
+                  disabled={saving || pdfGenerating}
+                  onClick={() => saveCertificate("FINALIZED")}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-rose-600 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50 shadow-xs transition"
+                >
+                  {saving || pdfGenerating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
                     <Download className="h-4 w-4" />
-                    Download PDF
-                  </a>
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      disabled={driveUploading}
-                      onClick={handleUploadToDrive}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                    >
-                      {driveUploading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <CloudUpload className="h-4 w-4" />
-                      )}
-                      Save to Drive
-                    </button>
                   )}
-                  {drivePdfUrl && (
-                    <a
-                      href={drivePdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-300 bg-sky-50 text-sm font-semibold text-sky-900 hover:bg-sky-100 transition"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      Open in Drive
-                    </a>
-                  )}
-                </>
+                  Generate &amp; Download PDF
+                </button>
               )}
+
+              {certificateId ? (
+                <button
+                  type="button"
+                  disabled={driveUploading}
+                  onClick={handleUploadToDrive}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 shadow-xs transition"
+                >
+                  {driveUploading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CloudUpload className="h-4 w-4" />
+                  )}
+                  Save PDF to Drive
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pdfGenerating}
+                  onClick={openPdfPreviewFromPayload}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 shadow-xs transition"
+                >
+                  {pdfGenerating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileCheck2 className="h-4 w-4" />
+                  )}
+                  Live PDF Preview
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1">
+              <div className="flex items-center gap-3 text-slate-500">
+                <span>
+                  File:{" "}
+                  <strong className="text-slate-700">
+                    SEEPL_FAT_{(payload.repNo || "Draft").replace(/[^a-zA-Z0-9_-]+/g, "_")}.pdf
+                  </strong>
+                </span>
+                {drivePdfUrl && (
+                  <a
+                    href={drivePdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                  >
+                    Open in Drive
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Strict 3 Page A4 Layout Guaranteed
+              </span>
             </div>
           </div>
         </div>
 
-        {/* LIVE A4 PREVIEW SIDEBAR */}
+        {/* STICKY LIVE 3-PAGE DOCUMENT PREVIEW + CLOUD TRACEABILITY CARD */}
         {showLivePreview && (
-          <div className="xl:sticky xl:top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-slate-200 bg-slate-100 p-4">
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-3 flex items-center justify-between">
-              <span>Live 3-Page Document Preview</span>
-              <span className="text-[11px] font-normal">A4 Portrait</span>
+          <div className="xl:sticky xl:top-20 space-y-4">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                  <Eye className="h-4 w-4 text-blue-600" />
+                  <span>Live 3-Page Document Preview</span>
+                </div>
+                <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-[11px] font-semibold">
+                  {(
+                    [
+                      { p: 1 as const, label: "Page 1 (Info)" },
+                      { p: 2 as const, label: "Page 2 (Checks)" },
+                      { p: 3 as const, label: "Page 3 (Routine)" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.p}
+                      type="button"
+                      onClick={() => setPreviewPage(tab.p)}
+                      className={`px-2.5 py-1 rounded-lg transition ${
+                        previewPage === tab.p
+                          ? "bg-white text-blue-700 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-2 sm:p-3 max-h-[760px] overflow-y-auto">
+                <CertificatePreview
+                  payload={payload}
+                  settings={settings}
+                  compact
+                  activePage={previewPage}
+                />
+              </div>
             </div>
-            <CertificatePreview payload={payload} settings={settings} compact />
+
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-slate-700 space-y-1.5">
+              <div className="font-bold text-indigo-950 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                Cloud Traceability &amp; Mobile Ready
+              </div>
+              <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
+                <li>
+                  <strong>Excel / Sheet Sync:</strong> Auto-fills Panel, Client, Project &amp; Quantity from your master Work Order spreadsheet.
+                </li>
+                <li>
+                  <strong>Strict 3-Page A4 PDF:</strong> Exact SEEPL layout, borders, routine test tables, signatures &amp; center-bottom company seal.
+                </li>
+                <li>
+                  <strong>Google Sheets &amp; Drive:</strong> Finalized certificates log to Google Sheets with PDFs archived directly to Google Drive.
+                </li>
+                <li>
+                  <strong>Touch Signatures:</strong> Draw signatures directly with touch/mouse or upload transparent PNG/JPG signature files.
+                </li>
+              </ul>
+            </div>
           </div>
         )}
       </div>

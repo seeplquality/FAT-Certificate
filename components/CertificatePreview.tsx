@@ -12,6 +12,7 @@ interface CertificatePreviewProps {
   payload: FatCertificatePayload;
   settings: CompanySettings;
   compact?: boolean;
+  activePage?: 1 | 2 | 3 | "ALL";
 }
 
 function PageChrome({
@@ -84,6 +85,7 @@ export default function CertificatePreview({
   payload,
   settings,
   compact = false,
+  activePage = "ALL",
 }: CertificatePreviewProps) {
   const repDate = formatDisplayDate(payload.certificateDate);
   const sealId = payload.companySealId || settings.defaultCompanySealId;
@@ -91,6 +93,7 @@ export default function CertificatePreview({
   return (
     <div className={`space-y-6 ${compact ? "text-[10px]" : ""}`}>
       {/* PAGE 1 */}
+      {(activePage === "ALL" || activePage === 1) && (
       <PageChrome payload={payload} settings={settings} pageNumber={1} totalPages={3}>
         {/* General Information Table */}
         <table className="w-full border-collapse border border-black text-[9.5px] sm:text-[10.5px]">
@@ -221,8 +224,10 @@ export default function CertificatePreview({
           </tbody>
         </table>
       </PageChrome>
+      )}
 
       {/* PAGE 2 */}
+      {(activePage === "ALL" || activePage === 2) && (
       <PageChrome payload={payload} settings={settings} pageNumber={2} totalPages={3}>
         <div className="font-bold text-[11px] sm:text-xs underline mb-3 mt-1">
           1. GENERAL AND FUNCTIONAL CHECKS
@@ -300,8 +305,10 @@ export default function CertificatePreview({
           </tbody>
         </table>
       </PageChrome>
+      )}
 
       {/* PAGE 3 */}
+      {(activePage === "ALL" || activePage === 3) && (
       <PageChrome payload={payload} settings={settings} pageNumber={3} totalPages={3}>
         <div className="font-bold text-[11px] sm:text-xs underline mb-2 mt-1">
           2. ROUTINE TESTS;
@@ -431,6 +438,7 @@ export default function CertificatePreview({
           </div>
         )}
       </PageChrome>
+      )}
     </div>
   );
 }
