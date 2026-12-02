@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS certificates (
   tested_signature_id TEXT,
   witnessed_signature_id TEXT,
   company_seal_id TEXT,
+  drive_file_id TEXT,
+  drive_pdf_url TEXT,
   created_by TEXT,
   updated_by TEXT,
   finalized_at TIMESTAMPTZ,
@@ -85,6 +87,8 @@ CREATE TABLE IF NOT EXISTS certificate_revisions (
   work_order_no TEXT NOT NULL,
   change_note TEXT NOT NULL DEFAULT '',
   payload JSONB NOT NULL,
+  drive_file_id TEXT,
+  drive_pdf_url TEXT,
   revised_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (certificate_id, revision_number)

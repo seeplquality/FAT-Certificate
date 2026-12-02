@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStorageMode, hasAnyUsers } from "@/lib/db";
+import { getDriveConfigSummary } from "@/lib/drive";
 import { getSheetsConfigSummary } from "@/lib/sheets";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function GET() {
     usersInitialized: initialized,
     blobStorageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
     sheets: getSheetsConfigSummary(),
+    drive: getDriveConfigSummary(),
     error,
     timestamp: new Date().toISOString(),
   });

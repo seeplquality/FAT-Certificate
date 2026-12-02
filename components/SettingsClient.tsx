@@ -31,6 +31,11 @@ interface SettingsClientProps {
     configured: boolean;
     offlineSnapshotAllowed: boolean;
   };
+  driveSummary: {
+    configured: boolean;
+    folderId: string | null;
+    authMode: "OAUTH2_USER" | "SERVICE_ACCOUNT" | "NONE";
+  };
   storageMode: string;
   blobConfigured: boolean;
 }
@@ -40,6 +45,7 @@ export default function SettingsClient({
   initialAssets,
   initialUsers,
   sheetsSummary,
+  driveSummary,
   storageMode,
   blobConfigured,
 }: SettingsClientProps) {
@@ -422,7 +428,7 @@ export default function SettingsClient({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
           <div className="border border-slate-200 rounded-lg p-3.5">
             <div className="font-semibold text-slate-500 uppercase">
               Database Storage
@@ -430,9 +436,21 @@ export default function SettingsClient({
             <div className="text-sm font-bold text-slate-900 mt-1">
               {storageMode === "POSTGRES"
                 ? "PostgreSQL (Production)"
+                : storageMode === "GOOGLE_SHEETS"
+                ? "Google Sheets Backend (Production)"
                 : storageMode === "LOCAL_FILE"
                 ? "Local Dev Persistence (.data)"
-                : "DATABASE_URL Missing"}
+                : "Backend Not Configured"}
+            </div>
+          </div>
+          <div className="border border-slate-200 rounded-lg p-3.5">
+            <div className="font-semibold text-slate-500 uppercase">
+              Google Drive PDF Archive
+            </div>
+            <div className="text-sm font-bold text-slate-900 mt-1 truncate">
+              {driveSummary.configured
+                ? `Enabled (${driveSummary.authMode})`
+                : "Not configured (Set GOOGLE_DRIVE_FOLDER_ID)"}
             </div>
           </div>
           <div className="border border-slate-200 rounded-lg p-3.5">

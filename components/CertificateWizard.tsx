@@ -7,8 +7,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  CloudUpload,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileCheck2,
   FileText,
@@ -73,6 +75,10 @@ export default function CertificateWizard({
   const [currentRevision, setCurrentRevision] = useState<number>(
     initialCertificate?.currentRevision || 1
   );
+  const [drivePdfUrl, setDrivePdfUrl] = useState<string | null>(
+    initialCertificate?.drivePdfUrl || null
+  );
+  const [driveUploading, setDriveUploading] = useState<boolean>(false);
   const [revisions, setRevisions] =
     useState<CertificateRevisionRecord[]>(initialRevisions);
 
@@ -408,6 +414,7 @@ export default function CertificateWizard({
       const data = (await res.json()) as {
         certificate?: CertificateRecord;
         revisions?: CertificateRevisionRecord[];
+        driveWarning?: string | null;
         error?: string;
         issues?: ValidationIssue[];
         suggestedRepNo?: string;
@@ -430,14 +437,19 @@ export default function CertificateWizard({
       setCertificateId(saved.id);
       setCertStatus(saved.status);
       setCurrentRevision(saved.currentRevision);
+      setDrivePdfUrl(saved.drivePdfUrl || null);
       if (data.revisions) setRevisions(data.revisions);
       setChangeNote("");
 
       setBanner({
-        type: "success",
+        type: data.driveWarning ? "warning" : "success",
         text:
           targetStatus === "FINALIZED"
-            ? `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and PDF ready.`
+            ? data.driveWarning
+              ? `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}), but Google Drive archival warned: ${data.driveWarning}`
+              : saved.drivePdfUrl
+              ? `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and saved to Google Drive.`
+              : `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and PDF ready.`
             : `Draft saved (${saved.repNo || "Untitled Draft"}).`,
       });
 
@@ -455,6 +467,38 @@ export default function CertificateWizard({
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleUploadToDrive() {
+    if (!certificateId || readOnly) return;
+    setDriveUploading(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/certificates/${certificateId}/drive`, {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        certificate?: CertificateRecord;
+        revisions?: CertificateRevisionRecord[];
+        error?: string;
+      };
+      if (!res.ok || !data.certificate) {
+        throw new Error(data.error || "Google Drive upload failed.");
+      }
+      setDrivePdfUrl(data.certificate.drivePdfUrl || null);
+      if (data.revisions) setRevisions(data.revisions);
+      setBanner({
+        type: "success",
+        text: "Certificate PDF uploaded and linked in Google Drive.",
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Google Drive upload failed.",
+      });
+    } finally {
+      setDriveUploading(false);
     }
   }
 
@@ -2259,13 +2303,41 @@ export default function CertificateWizard({
               )}
 
               {certificateId && (
-                <a
-                  href={`/api/certificates/${certificateId}/pdf?download=1`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-sm font-semibold text-white hover:bg-emerald-800 transition"
-                >
-                  <Download className="h-4 w-4" />
-                  Download PDF
-                </a>
+                <>
+                  <a
+                    href={`/api/certificates/${certificateId}/pdf?download=1`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-sm font-semibold text-white hover:bg-emerald-800 transition"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download PDF
+                  </a>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      disabled={driveUploading}
+                      onClick={handleUploadToDrive}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+                    >
+                      {driveUploading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CloudUpload className="h-4 w-4" />
+                      )}
+                      Save to Drive
+                    </button>
+                  )}
+                  {drivePdfUrl && (
+                    <a
+                      href={drivePdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-300 bg-sky-50 text-sm font-semibold text-sky-900 hover:bg-sky-100 transition"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Open in Drive
+                    </a>
+                  )}
+                </>
               )}
             </div>
           </div>

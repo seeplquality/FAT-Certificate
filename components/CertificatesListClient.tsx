@@ -400,6 +400,17 @@ export default function CertificatesListClient({
                           <Download className="h-3 w-3" />
                           PDF
                         </a>
+                        {cert.drivePdfUrl && (
+                          <a
+                            href={cert.drivePdfUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-300 bg-sky-50 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Drive
+                          </a>
+                        )}
                         {userRole !== "VIEWER" && (
                           <button
                             type="button"

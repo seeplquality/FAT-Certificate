@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { suggestUniqueRepNo } from "@/lib/defaults";
+import { archiveCertificatePdfToDrive } from "@/lib/drive-sync";
 import {
   createCertificate,
   findDuplicateRepNo,
@@ -109,14 +110,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const certificate = await createCertificate({
+    const created = await createCertificate({
       payload,
       status,
       userEmail: auth.user.email,
       changeNote: body.changeNote,
     });
 
-    return NextResponse.json({ certificate }, { status: 201 });
+    if (status === "FINALIZED") {
+      const archived = await archiveCertificatePdfToDrive(created);
+      return NextResponse.json(
+        {
+          certificate: archived.certificate,
+          driveWarning: archived.warning,
+        },
+        { status: 201 }
+      );
+    }
+
+    return NextResponse.json({ certificate: created }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to save certificate." },

@@ -5,6 +5,28 @@ import { Pool } from "pg";
 import { hashPassword } from "./auth";
 import { formatDisplayDate, STANDARD_COMPANY_SETTINGS } from "./defaults";
 import {
+  hasGoogleSheetsCredentials,
+  sheetsCreateCertificate,
+  sheetsCreateStoredAsset,
+  sheetsCreateUser,
+  sheetsDeleteCertificate,
+  sheetsDeleteStoredAsset,
+  sheetsGetAssetWithData,
+  sheetsGetCertificateById,
+  sheetsGetCertificateRevisions,
+  sheetsGetCompanySettings,
+  sheetsGetUserByEmail,
+  sheetsHasAnyUsers,
+  sheetsListAllCertificates,
+  sheetsListAssets,
+  sheetsListUsers,
+  sheetsSetCertificateDriveLink,
+  sheetsSetDefaultAsset,
+  sheetsUpdateCertificate,
+  sheetsUpdateCompanySettings,
+  sheetsUpdateUserRoleOrStatus,
+} from "./sheets-db";
+import {
   AppUser,
   AssetKind,
   CertificateRecord,
@@ -46,9 +68,16 @@ export interface CertificateFilterParams {
 let pgPool: Pool | null = null;
 let pgInitialized = false;
 
-export function getStorageMode(): "POSTGRES" | "LOCAL_FILE" | "MISCONFIGURED" {
+export function getStorageMode():
+  | "POSTGRES"
+  | "GOOGLE_SHEETS"
+  | "LOCAL_FILE"
+  | "MISCONFIGURED" {
   if (process.env.DATABASE_URL?.trim()) {
     return "POSTGRES";
+  }
+  if (hasGoogleSheetsCredentials()) {
+    return "GOOGLE_SHEETS";
   }
   if (process.env.VERCEL === "1") {
     return "MISCONFIGURED";
@@ -84,6 +113,12 @@ async function ensurePgReady(): Promise<Pool> {
     const schemaPath = path.join(process.cwd(), "db", "schema.sql");
     const schemaSql = fs.readFileSync(schemaPath, "utf8");
     await pool.query(schemaSql);
+    await pool.query(
+      "ALTER TABLE certificates ADD COLUMN IF NOT EXISTS drive_file_id TEXT, ADD COLUMN IF NOT EXISTS drive_pdf_url TEXT"
+    );
+    await pool.query(
+      "ALTER TABLE certificate_revisions ADD COLUMN IF NOT EXISTS drive_file_id TEXT, ADD COLUMN IF NOT EXISTS drive_pdf_url TEXT"
+    );
 
     // Ensure default company settings row exists
     await pool.query(
@@ -195,8 +230,13 @@ export async function hasAnyUsers(): Promise<boolean> {
     const res = await pool.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM users");
     return Number(res.rows[0]?.cnt || 0) > 0;
   }
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsHasAnyUsers();
+  }
   if (mode === "MISCONFIGURED") {
-    throw new Error("DATABASE_URL is not configured on Vercel.");
+    throw new Error(
+      "Configure Google Service Account credentials (GOOGLE_SERVICE_ACCOUNT_EMAIL & GOOGLE_PRIVATE_KEY) or DATABASE_URL on Vercel."
+    );
   }
   return readLocalDb().users.length > 0;
 }
@@ -221,6 +261,9 @@ export async function listUsers(): Promise<AppUser[]> {
       active: r.active,
       createdAt: r.created_at.toISOString(),
     }));
+  }
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsListUsers();
   }
   return readLocalDb().users.map(({ passwordHash: _ph, ...user }) => user);
 }
@@ -254,6 +297,9 @@ export async function getUserByEmail(email: string): Promise<UserRowWithHash | n
       createdAt: r.created_at.toISOString(),
     };
   }
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsGetUserByEmail(normalized);
+  }
   return (
     readLocalDb().users.find((u) => u.email.toLowerCase() === normalized) || null
   );
@@ -265,10 +311,13 @@ export async function createUser(input: {
   role: UserRole;
   password: string;
 }): Promise<AppUser> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsCreateUser(input);
+  }
   const id = crypto.randomUUID();
   const email = input.email.trim().toLowerCase();
   const passwordHash = hashPassword(input.password);
-  const mode = getStorageMode();
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<{ created_at: Date }>(
@@ -310,6 +359,9 @@ export async function updateUserRoleOrStatus(
   patch: { role?: UserRole; active?: boolean }
 ): Promise<void> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsUpdateUserRoleOrStatus(id, patch);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query(
@@ -337,6 +389,9 @@ export async function updateUserRoleOrStatus(
 
 export async function getCompanySettings(): Promise<CompanySettings> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsGetCompanySettings();
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<{
@@ -385,6 +440,10 @@ export async function updateCompanySettings(
   patch: Partial<CompanySettings>,
   updatedBy: string
 ): Promise<CompanySettings> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsUpdateCompanySettings(patch, updatedBy);
+  }
   const current = await getCompanySettings();
   const next: CompanySettings = {
     ...current,
@@ -394,7 +453,6 @@ export async function updateCompanySettings(
     updatedAt: new Date().toISOString(),
   };
 
-  const mode = getStorageMode();
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query(
@@ -445,6 +503,9 @@ export async function updateCompanySettings(
 
 export async function listAssets(kind?: AssetKind): Promise<StoredAsset[]> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsListAssets(kind);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<{
@@ -489,6 +550,9 @@ export async function listAssets(kind?: AssetKind): Promise<StoredAsset[]> {
 
 export async function getAssetWithData(id: string): Promise<StoredAssetWithData | null> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsGetAssetWithData(id);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<{
@@ -540,6 +604,10 @@ export async function createStoredAsset(input: {
 }): Promise<StoredAsset> {
   const createdAt = new Date().toISOString();
   const mode = getStorageMode();
+
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsCreateStoredAsset(input);
+  }
 
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
@@ -609,9 +677,12 @@ export async function createStoredAsset(input: {
 }
 
 export async function setDefaultAsset(id: string, updatedBy: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsSetDefaultAsset(id, updatedBy);
+  }
   const asset = await getAssetWithData(id);
   if (!asset) throw new Error("Asset not found.");
-  const mode = getStorageMode();
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query("UPDATE assets SET is_default = FALSE WHERE kind = $1", [
@@ -649,6 +720,9 @@ export async function setDefaultAsset(id: string, updatedBy: string): Promise<vo
 
 export async function deleteStoredAsset(id: string): Promise<void> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsDeleteStoredAsset(id);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query("DELETE FROM assets WHERE id = $1", [id]);
@@ -680,8 +754,12 @@ export async function findDuplicateRepNo(
     );
     return res.rows[0] ? mapPgCertRow(res.rows[0]) : null;
   }
+  const source =
+    mode === "GOOGLE_SHEETS"
+      ? await sheetsListAllCertificates()
+      : readLocalDb().certificates;
   return (
-    readLocalDb().certificates.find(
+    source.find(
       (c) =>
         c.repNo.trim().toUpperCase() === normalized &&
         c.id !== excludeCertificateId
@@ -696,7 +774,11 @@ export async function getAllRepNos(): Promise<string[]> {
     const res = await pool.query<{ rep_no: string }>("SELECT rep_no FROM certificates");
     return res.rows.map((r) => r.rep_no);
   }
-  return readLocalDb().certificates.map((c) => c.repNo);
+  const source =
+    mode === "GOOGLE_SHEETS"
+      ? await sheetsListAllCertificates()
+      : readLocalDb().certificates;
+  return source.map((c) => c.repNo);
 }
 
 function mapPgCertRow(r: Record<string, unknown>): CertificateRecord {
@@ -717,6 +799,8 @@ function mapPgCertRow(r: Record<string, unknown>): CertificateRecord {
     testedSignatureId: (r.tested_signature_id as string | null) ?? null,
     witnessedSignatureId: (r.witnessed_signature_id as string | null) ?? null,
     companySealId: (r.company_seal_id as string | null) ?? null,
+    driveFileId: (r.drive_file_id as string | null) ?? null,
+    drivePdfUrl: (r.drive_pdf_url as string | null) ?? null,
     createdBy: (r.created_by as string | null) ?? null,
     updatedBy: (r.updated_by as string | null) ?? null,
     finalizedAt: r.finalized_at
@@ -781,7 +865,10 @@ export async function listCertificates(
     return res.rows.map(mapPgCertRow);
   }
 
-  let items = [...readLocalDb().certificates];
+  let items =
+    mode === "GOOGLE_SHEETS"
+      ? await sheetsListAllCertificates()
+      : [...readLocalDb().certificates];
   if (filters.q?.trim()) {
     const q = filters.q.trim().toLowerCase();
     items = items.filter(
@@ -823,6 +910,9 @@ export async function listCertificates(
 
 export async function getCertificateById(id: string): Promise<CertificateRecord | null> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsGetCertificateById(id);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<Record<string, unknown>>(
@@ -838,6 +928,9 @@ export async function getCertificateRevisions(
   certificateId: string
 ): Promise<CertificateRevisionRecord[]> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsGetCertificateRevisions(certificateId);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     const res = await pool.query<{
@@ -849,6 +942,8 @@ export async function getCertificateRevisions(
       work_order_no: string;
       change_note: string;
       payload: FatCertificatePayload;
+      drive_file_id: string | null;
+      drive_pdf_url: string | null;
       revised_by: string | null;
       created_at: Date;
     }>(
@@ -864,6 +959,8 @@ export async function getCertificateRevisions(
       workOrderNo: r.work_order_no,
       changeNote: r.change_note,
       payload: r.payload,
+      driveFileId: r.drive_file_id,
+      drivePdfUrl: r.drive_pdf_url,
       revisedBy: r.revised_by,
       createdAt: r.created_at.toISOString(),
     }));
@@ -879,6 +976,10 @@ export async function createCertificate(input: {
   userEmail: string;
   changeNote?: string;
 }): Promise<CertificateRecord> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsCreateCertificate(input);
+  }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const repDate = formatDisplayDate(input.payload.certificateDate);
@@ -923,7 +1024,6 @@ export async function createCertificate(input: {
     createdAt: now,
   };
 
-  const mode = getStorageMode();
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query(
@@ -992,6 +1092,10 @@ export async function updateCertificate(
     changeNote?: string;
   }
 ): Promise<CertificateRecord> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsUpdateCertificate(id, input);
+  }
   const existing = await getCertificateById(id);
   if (!existing) {
     throw new Error("Certificate not found.");
@@ -1036,7 +1140,6 @@ export async function updateCertificate(
     updatedAt: now,
   };
 
-  const mode = getStorageMode();
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query(
@@ -1164,6 +1267,9 @@ export async function updateCertificate(
 
 export async function deleteCertificate(id: string): Promise<void> {
   const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    return sheetsDeleteCertificate(id);
+  }
   if (mode === "POSTGRES") {
     const pool = await ensurePgReady();
     await pool.query("DELETE FROM certificates WHERE id = $1", [id]);
@@ -1173,6 +1279,58 @@ export async function deleteCertificate(id: string): Promise<void> {
   db.certificates = db.certificates.filter((c) => c.id !== id);
   db.revisions = db.revisions.filter((r) => r.certificateId !== id);
   writeLocalDb(db);
+}
+
+export async function updateCertificateDriveLink(
+  certificateId: string,
+  revisionNumber: number,
+  driveFileId: string,
+  drivePdfUrl: string
+): Promise<CertificateRecord | null> {
+  const mode = getStorageMode();
+  if (mode === "GOOGLE_SHEETS") {
+    await sheetsSetCertificateDriveLink(
+      certificateId,
+      revisionNumber,
+      driveFileId,
+      drivePdfUrl
+    );
+    return getCertificateById(certificateId);
+  }
+  if (mode === "POSTGRES") {
+    const pool = await ensurePgReady();
+    await pool.query(
+      "UPDATE certificates SET drive_file_id = $2, drive_pdf_url = $3, updated_at = NOW() WHERE id = $1",
+      [certificateId, driveFileId, drivePdfUrl]
+    );
+    await pool.query(
+      "UPDATE certificate_revisions SET drive_file_id = $3, drive_pdf_url = $4 WHERE certificate_id = $1 AND revision_number = $2",
+      [certificateId, revisionNumber, driveFileId, drivePdfUrl]
+    );
+    return getCertificateById(certificateId);
+  }
+  const db = readLocalDb();
+  const certIdx = db.certificates.findIndex((c) => c.id === certificateId);
+  if (certIdx >= 0) {
+    db.certificates[certIdx] = {
+      ...db.certificates[certIdx],
+      driveFileId,
+      drivePdfUrl,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  const revIdx = db.revisions.findIndex(
+    (r) => r.certificateId === certificateId && r.revisionNumber === revisionNumber
+  );
+  if (revIdx >= 0) {
+    db.revisions[revIdx] = {
+      ...db.revisions[revIdx],
+      driveFileId,
+      drivePdfUrl,
+    };
+  }
+  writeLocalDb(db);
+  return certIdx >= 0 ? db.certificates[certIdx] : null;
 }
 
 export async function getDashboardStats() {

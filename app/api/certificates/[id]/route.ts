@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { suggestUniqueRepNo } from "@/lib/defaults";
+import { archiveCertificatePdfToDrive } from "@/lib/drive-sync";
 import {
   deleteCertificate,
   findDuplicateRepNo,
@@ -96,14 +97,25 @@ export async function PUT(
       }
     }
 
-    const certificate = await updateCertificate(id, {
+    const updated = await updateCertificate(id, {
       payload: parsed.data,
       status: nextStatus,
       userEmail: auth.user.email,
       changeNote: body.changeNote,
     });
+    let finalCert = updated;
+    let driveWarning: string | null = null;
+    if (nextStatus === "FINALIZED") {
+      const archived = await archiveCertificatePdfToDrive(updated);
+      finalCert = archived.certificate;
+      driveWarning = archived.warning;
+    }
     const revisions = await getCertificateRevisions(id);
-    return NextResponse.json({ certificate, revisions });
+    return NextResponse.json({
+      certificate: finalCert,
+      revisions,
+      driveWarning,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to update certificate." },

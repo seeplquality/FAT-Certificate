@@ -16,7 +16,9 @@ import {
   getDashboardStats,
   listCertificates,
   updateCertificate,
+  updateCertificateDriveLink,
 } from "@/lib/db";
+import { getDriveConfigSummary } from "@/lib/drive";
 import {
   createDefaultPayload,
   formatDisplayDate,
@@ -26,6 +28,7 @@ import {
   suggestUniqueRepNo,
 } from "@/lib/defaults";
 import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
+import { chunkBase64, reassembleBase64 } from "@/lib/sheets-db";
 import { OFFLINE_WORK_ORDER_CSV } from "@/lib/sheets-snapshot";
 import { parseCsvRows, parseSheetMatrix } from "@/lib/sheets";
 import { validateForFinalization } from "@/lib/validation";
@@ -260,6 +263,16 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
     expect(stats.totalCount).toBe(1);
     expect(stats.finalizedCount).toBe(1);
 
+    const withDrive = await updateCertificateDriveLink(
+      draft.id,
+      3,
+      "drive-file-xyz",
+      "https://drive.google.com/file/d/drive-file-xyz/view"
+    );
+    expect(withDrive?.driveFileId).toBe("drive-file-xyz");
+    expect(withDrive?.drivePdfUrl).toContain("drive-file-xyz");
+    expect(getDriveConfigSummary().configured).toBe(false);
+
     const pdfWithAssets = await generateFatPdfBuffer(revised.payload, {
       ...STANDARD_COMPANY_SETTINGS,
       defaultCompanySealId: seal.id,
@@ -272,5 +285,20 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
 
     await deleteCertificate(draft.id);
     expect(await listCertificates()).toHaveLength(0);
+  });
+
+  it("chunks and reassembles base64 assets safely under Google Sheets 50k cell limit", () => {
+    const sample = "A".repeat(95_000);
+    const chunks = chunkBase64(sample, 40_000);
+    expect(chunks).toHaveLength(3);
+    expect(chunks.every((c) => c.length <= 40_000)).toBe(true);
+    const restored = reassembleBase64(
+      [
+        { chunkIndex: 2, chunkData: chunks[2] },
+        { chunkIndex: 0, chunkData: chunks[0] },
+        { chunkIndex: 1, chunkData: chunks[1] },
+      ]
+    );
+    expect(restored).toBe(sample);
   });
 });

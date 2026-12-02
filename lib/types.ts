@@ -164,6 +164,8 @@ export interface CertificateRecord {
   testedSignatureId: string | null;
   witnessedSignatureId: string | null;
   companySealId: string | null;
+  driveFileId?: string | null;
+  drivePdfUrl?: string | null;
   createdBy: string | null;
   updatedBy: string | null;
   finalizedAt: string | null;
@@ -180,6 +182,8 @@ export interface CertificateRevisionRecord {
   workOrderNo: string;
   changeNote: string;
   payload: FatCertificatePayload;
+  driveFileId?: string | null;
+  drivePdfUrl?: string | null;
   revisedBy: string | null;
   createdAt: string;
 }
