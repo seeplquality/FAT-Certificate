@@ -1,0 +1,12 @@
+{
+  "framework": "nextjs",
+  "regions": ["bom1"],
+  "functions": {
+    "app/api/certificates/[id]/pdf/route.ts": {
+      "maxDuration": 30
+    },
+    "app/api/pdf/preview/route.ts": {
+      "maxDuration": 30
+    }
+  }
+}
