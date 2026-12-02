@@ -2,13 +2,12 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Building2,
   FileCheck2,
   FilePlus2,
   LayoutDashboard,
-  LogOut,
   Menu,
   Search,
   Settings,
@@ -49,16 +48,7 @@ export default function AppShell({
   actions,
 }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-
-  async function handleLogout() {
-    setLoggingOut(true);
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }
 
   const isNavActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -158,9 +148,9 @@ export default function AppShell({
           </nav>
         </div>
 
-        {/* User Footer */}
+        {/* Footer Info */}
         <div className="p-4 border-t border-white/10 bg-[#0b213b]">
-          <div className="flex items-center gap-3 mb-3">
+          <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-4 w-4 text-sky-300" />
             </div>
@@ -168,21 +158,11 @@ export default function AppShell({
               <p className="text-xs font-semibold text-white truncate">
                 {user.name}
               </p>
-              <p className="text-[11px] text-slate-300 truncate">{user.email}</p>
+              <p className="text-[11px] text-slate-300 truncate">
+                Sheets &amp; Drive Connected
+              </p>
             </div>
-            <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-sky-500/20 text-sky-200 border border-sky-400/30">
-              {user.role}
-            </span>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-white/10 hover:bg-white/15 text-slate-100 transition-colors disabled:opacity-60"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            {loggingOut ? "Signing out..." : "Sign Out"}
-          </button>
         </div>
       </aside>
 

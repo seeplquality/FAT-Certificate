@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import CertificatesListClient from "@/components/CertificatesListClient";
 import { getSessionUser } from "@/lib/auth";
@@ -20,8 +19,6 @@ export default async function SearchCertificatesPage({
   }>;
 }) {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
-
   const sp = await searchParams;
   const certificates = await listCertificates({
     workOrderNo: sp.workOrderNo,

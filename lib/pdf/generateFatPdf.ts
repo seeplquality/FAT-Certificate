@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
-import { resolveAssetBuffer } from "@/lib/blob";
-import { formatDisplayDate } from "@/lib/defaults";
+import { resolveAssetBuffer } from "../blob";
+import { formatDisplayDate } from "../defaults";
 import {
   CompanySettings,
   FatCertificatePayload,
   ROUTINE_TEST_PHASES,
-} from "@/lib/types";
+} from "../types";
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;

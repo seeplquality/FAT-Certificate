@@ -1,8 +1,6 @@
 import crypto from "node:crypto";
-import { hashPassword } from "./auth";
 import { formatDisplayDate, STANDARD_COMPANY_SETTINGS } from "./defaults";
 import {
-  AppUser,
   AssetKind,
   CertificateRecord,
   CertificateRevisionRecord,
@@ -10,13 +8,11 @@ import {
   CompanySettings,
   FatCertificatePayload,
   StoredAsset,
-  UserRole,
 } from "./types";
 
 const CHUNK_SIZE = 40_000;
 
 export const APPS_SCRIPT_TABS = {
-  USERS: "FAT_Users",
   SETTINGS: "FAT_Settings",
   ASSETS: "FAT_Assets",
   ASSET_CHUNKS: "FAT_Asset_Chunks",
@@ -139,143 +135,7 @@ async function ensureAppsScriptSeeded(): Promise<void> {
     });
   }
 
-  const userRows = await readTab(APPS_SCRIPT_TABS.USERS);
-  if (userRows.length === 0) {
-    const adminEmail = process.env.ADMIN_EMAIL?.trim();
-    const adminPass = process.env.ADMIN_PASSWORD?.trim();
-    const adminName = process.env.ADMIN_NAME?.trim() || "SEEPL Quality Admin";
-    if (adminEmail && adminPass) {
-      const now = new Date().toISOString();
-      await callAppsScript("appendRows", {
-        tab: APPS_SCRIPT_TABS.USERS,
-        rows: [
-          [
-            crypto.randomUUID(),
-            adminEmail.toLowerCase(),
-            adminName,
-            "ADMIN",
-            hashPassword(adminPass),
-            "TRUE",
-            now,
-            now,
-          ],
-        ],
-      });
-    }
-  }
-
   appsScriptSeeded = true;
-}
-
-// =============================================================================
-// USERS
-// =============================================================================
-
-export interface AppsScriptUserRow extends AppUser {
-  passwordHash: string;
-}
-
-export async function asHasAnyUsers(): Promise<boolean> {
-  await ensureAppsScriptSeeded();
-  const rows = await readTab(APPS_SCRIPT_TABS.USERS);
-  return rows.some((r) => Boolean(r[0]));
-}
-
-export async function asListUsers(): Promise<AppUser[]> {
-  await ensureAppsScriptSeeded();
-  const rows = await readTab(APPS_SCRIPT_TABS.USERS);
-  return rows
-    .filter((r) => r[0])
-    .map((r) => ({
-      id: r[0],
-      email: r[1],
-      name: r[2],
-      role: (r[3] as UserRole) || "VIEWER",
-      active: r[5]?.toUpperCase() !== "FALSE",
-      createdAt: r[6] || new Date().toISOString(),
-    }));
-}
-
-export async function asGetUserByEmail(
-  email: string
-): Promise<AppsScriptUserRow | null> {
-  await ensureAppsScriptSeeded();
-  const normalized = email.trim().toLowerCase();
-  const rows = await readTab(APPS_SCRIPT_TABS.USERS);
-  const r = rows.find((row) => row[1]?.trim().toLowerCase() === normalized);
-  if (!r) return null;
-  return {
-    id: r[0],
-    email: r[1],
-    name: r[2],
-    role: (r[3] as UserRole) || "VIEWER",
-    passwordHash: r[4],
-    active: r[5]?.toUpperCase() !== "FALSE",
-    createdAt: r[6] || new Date().toISOString(),
-  };
-}
-
-export async function asCreateUser(input: {
-  email: string;
-  name: string;
-  role: UserRole;
-  password: string;
-}): Promise<AppUser> {
-  const existing = await asGetUserByEmail(input.email);
-  if (existing) {
-    throw new Error("A user with this email already exists.");
-  }
-  const id = crypto.randomUUID();
-  const email = input.email.trim().toLowerCase();
-  const now = new Date().toISOString();
-  await callAppsScript("appendRows", {
-    tab: APPS_SCRIPT_TABS.USERS,
-    rows: [
-      [
-        id,
-        email,
-        input.name.trim(),
-        input.role,
-        hashPassword(input.password),
-        "TRUE",
-        now,
-        now,
-      ],
-    ],
-  });
-  return {
-    id,
-    email,
-    name: input.name.trim(),
-    role: input.role,
-    active: true,
-    createdAt: now,
-  };
-}
-
-export async function asUpdateUserRoleOrStatus(
-  id: string,
-  patch: { role?: UserRole; active?: boolean }
-): Promise<void> {
-  const rows = await readTab(APPS_SCRIPT_TABS.USERS);
-  const r = rows.find((row) => row[0] === id);
-  if (!r) return;
-  const now = new Date().toISOString();
-  await callAppsScript("updateRowById", {
-    tab: APPS_SCRIPT_TABS.USERS,
-    idCol: 0,
-    matchId: id,
-    row: [
-      r[0],
-      r[1],
-      r[2],
-      patch.role ?? r[3],
-      r[4],
-      patch.active !== undefined ? (patch.active ? "TRUE" : "FALSE") : r[5],
-      r[6],
-      now,
-    ],
-  });
 }
 
 // =============================================================================

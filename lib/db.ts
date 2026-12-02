@@ -5,29 +5,22 @@ import {
   APPS_SCRIPT_TABS,
   asCreateCertificate,
   asCreateStoredAsset,
-  asCreateUser,
   asDeleteCertificate,
   asDeleteStoredAsset,
   asGetAssetWithData,
   asGetCertificateById,
   asGetCertificateRevisions,
   asGetCompanySettings,
-  asGetUserByEmail,
-  asHasAnyUsers,
   asListAllCertificates,
   asListAssets,
-  asListUsers,
   asSetDefaultAsset,
   asUpdateCertificate,
   asUpdateCompanySettings,
-  asUpdateUserRoleOrStatus,
   callAppsScript,
   isAppsScriptConfigured,
 } from "./apps-script";
-import { hashPassword } from "./auth";
 import { formatDisplayDate, STANDARD_COMPANY_SETTINGS } from "./defaults";
 import {
-  AppUser,
   AssetKind,
   CertificateRecord,
   CertificateRevisionRecord,
@@ -35,19 +28,13 @@ import {
   CompanySettings,
   FatCertificatePayload,
   StoredAsset,
-  UserRole,
 } from "./types";
-
-interface UserRowWithHash extends AppUser {
-  passwordHash: string;
-}
 
 interface StoredAssetWithData extends StoredAsset {
   dataBase64: string | null;
 }
 
 interface LocalDbSchema {
-  users: UserRowWithHash[];
   companySettings: CompanySettings;
   assets: StoredAssetWithData[];
   certificates: CertificateRecord[];
@@ -86,21 +73,7 @@ function readLocalDb(): LocalDbSchema {
     fs.mkdirSync(dir, { recursive: true });
   }
   if (!fs.existsSync(filePath)) {
-    const initialUsers: UserRowWithHash[] = [];
-    const adminEmail = process.env.ADMIN_EMAIL?.trim() || "admin@seepl.in";
-    const adminPass = process.env.ADMIN_PASSWORD?.trim() || "SeeplAdmin@2026";
-    const adminName = process.env.ADMIN_NAME?.trim() || "SEEPL Quality Admin";
-    initialUsers.push({
-      id: crypto.randomUUID(),
-      email: adminEmail.toLowerCase(),
-      name: adminName,
-      role: "ADMIN",
-      active: true,
-      passwordHash: hashPassword(adminPass),
-      createdAt: new Date().toISOString(),
-    });
     const initial: LocalDbSchema = {
-      users: initialUsers,
       companySettings: {
         ...STANDARD_COMPANY_SETTINGS,
         updatedAt: new Date().toISOString(),
@@ -127,85 +100,17 @@ function writeLocalDb(data: LocalDbSchema) {
 }
 
 // =============================================================================
-// USERS & AUTH
+// COMPANY SETTINGS
 // =============================================================================
 
-export async function hasAnyUsers(): Promise<boolean> {
+export async function getCompanySettings(): Promise<CompanySettings> {
   const mode = getStorageMode();
-  if (mode === "APPS_SCRIPT") return asHasAnyUsers();
+  if (mode === "APPS_SCRIPT") return asGetCompanySettings();
   if (mode === "MISCONFIGURED") {
     throw new Error(
       "APPS_SCRIPT_URL and APPS_SCRIPT_SECRET environment variables are required on Vercel."
     );
   }
-  return readLocalDb().users.length > 0;
-}
-
-export async function listUsers(): Promise<AppUser[]> {
-  const mode = getStorageMode();
-  if (mode === "APPS_SCRIPT") return asListUsers();
-  return readLocalDb().users.map(({ passwordHash: _ph, ...user }) => user);
-}
-
-export async function getUserByEmail(email: string): Promise<UserRowWithHash | null> {
-  const normalized = email.trim().toLowerCase();
-  const mode = getStorageMode();
-  if (mode === "APPS_SCRIPT") return asGetUserByEmail(normalized);
-  return (
-    readLocalDb().users.find((u) => u.email.toLowerCase() === normalized) || null
-  );
-}
-
-export async function createUser(input: {
-  email: string;
-  name: string;
-  role: UserRole;
-  password: string;
-}): Promise<AppUser> {
-  if (getStorageMode() === "APPS_SCRIPT") return asCreateUser(input);
-
-  const db = readLocalDb();
-  const email = input.email.trim().toLowerCase();
-  if (db.users.some((u) => u.email.toLowerCase() === email)) {
-    throw new Error("A user with this email already exists.");
-  }
-  const user: UserRowWithHash = {
-    id: crypto.randomUUID(),
-    email,
-    name: input.name.trim(),
-    role: input.role,
-    active: true,
-    passwordHash: hashPassword(input.password),
-    createdAt: new Date().toISOString(),
-  };
-  db.users.push(user);
-  writeLocalDb(db);
-  const { passwordHash: _ph, ...safe } = user;
-  return safe;
-}
-
-export async function updateUserRoleOrStatus(
-  id: string,
-  patch: { role?: UserRole; active?: boolean }
-): Promise<void> {
-  if (getStorageMode() === "APPS_SCRIPT") {
-    return asUpdateUserRoleOrStatus(id, patch);
-  }
-  const db = readLocalDb();
-  const idx = db.users.findIndex((u) => u.id === id);
-  if (idx >= 0) {
-    if (patch.role !== undefined) db.users[idx].role = patch.role;
-    if (patch.active !== undefined) db.users[idx].active = patch.active;
-    writeLocalDb(db);
-  }
-}
-
-// =============================================================================
-// COMPANY SETTINGS
-// =============================================================================
-
-export async function getCompanySettings(): Promise<CompanySettings> {
-  if (getStorageMode() === "APPS_SCRIPT") return asGetCompanySettings();
   return readLocalDb().companySettings;
 }
 

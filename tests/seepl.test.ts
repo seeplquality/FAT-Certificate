@@ -1,12 +1,9 @@
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
-import {
-  createSessionToken,
-  hashPassword,
-  verifyPassword,
-  verifySessionToken,
-} from "@/lib/auth";
+import { after, describe, it } from "node:test";
+import { chunkBase64, isAppsScriptConfigured, reassembleBase64 } from "../lib/apps-script";
+import { getSessionUser, requireAuth } from "../lib/auth";
 import {
   createCertificate,
   createStoredAsset,
@@ -17,8 +14,7 @@ import {
   listCertificates,
   updateCertificate,
   updateCertificateDriveLink,
-} from "@/lib/db";
-import { chunkBase64, isAppsScriptConfigured, reassembleBase64 } from "@/lib/apps-script";
+} from "../lib/db";
 import {
   createDefaultPayload,
   formatDisplayDate,
@@ -26,41 +22,45 @@ import {
   normalizeWorkOrderIdentifier,
   STANDARD_COMPANY_SETTINGS,
   suggestUniqueRepNo,
-} from "@/lib/defaults";
-import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
-import { OFFLINE_WORK_ORDER_CSV } from "@/lib/sheets-snapshot";
-import { parseCsvRows, parseSheetMatrix } from "@/lib/sheets";
-import { validateForFinalization } from "@/lib/validation";
+} from "../lib/defaults";
+import { generateFatPdfBuffer } from "../lib/pdf/generateFatPdf";
+import { parseCsvRows, parseSheetMatrix } from "../lib/sheets";
+import { OFFLINE_WORK_ORDER_CSV } from "../lib/sheets-snapshot";
+import { validateForFinalization } from "../lib/validation";
 
 const TRANSPARENT_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 describe("REP.NO Normalization & Generation", () => {
   it("normalizes SEEPL work order numbers and builds YYYYMM + WO REP.NO", () => {
-    expect(normalizeWorkOrderIdentifier("SEEPL/137/26-27")).toBe("137/26-27");
-    expect(normalizeWorkOrderIdentifier("SEEPL-137/26-27")).toBe("137/26-27");
-    expect(normalizeWorkOrderIdentifier("SEEPL140/26-27")).toBe("140/26-27");
-    expect(normalizeWorkOrderIdentifier("156-1A")).toBe("156-1A");
+    assert.equal(normalizeWorkOrderIdentifier("SEEPL/137/26-27"), "137/26-27");
+    assert.equal(normalizeWorkOrderIdentifier("SEEPL-137/26-27"), "137/26-27");
+    assert.equal(normalizeWorkOrderIdentifier("SEEPL140/26-27"), "140/26-27");
+    assert.equal(normalizeWorkOrderIdentifier("156-1A"), "156-1A");
 
-    expect(generateRepNo("2026-12-02", "SEEPL/137/26-27")).toBe(
+    assert.equal(
+      generateRepNo("2026-12-02", "SEEPL/137/26-27"),
       "202612137/26-27"
     );
-    expect(generateRepNo("2026-05-15", "SEEPL/WI01/01/26-27")).toBe(
+    assert.equal(
+      generateRepNo("2026-05-15", "SEEPL/WI01/01/26-27"),
       "202605WI01/01/26-27"
     );
-    expect(formatDisplayDate("2026-11-27")).toBe("27.11.2026");
+    assert.equal(formatDisplayDate("2026-11-27"), "27.11.2026");
   });
 
   it("suggests unique report numbers when duplicates exist", () => {
-    expect(
-      suggestUniqueRepNo("202612137/26-27", ["202612137/26-27"])
-    ).toBe("202612137/26-27-A");
-    expect(
+    assert.equal(
+      suggestUniqueRepNo("202612137/26-27", ["202612137/26-27"]),
+      "202612137/26-27-A"
+    );
+    assert.equal(
       suggestUniqueRepNo("202612137/26-27", [
         "202612137/26-27",
         "202612137/26-27-A",
-      ])
-    ).toBe("202612137/26-27-B");
+      ]),
+      "202612137/26-27-B"
+    );
   });
 });
 
@@ -74,30 +74,30 @@ describe("Google Sheets CSV/Matrix Parser", () => {
       worksheetGid: "2090056602",
     });
 
-    expect(parsed.detectedHeaders.workOrderColumn).toBe("WO:NO");
-    expect(parsed.detectedHeaders.projectColumn).toBe("PROJECT");
-    expect(parsed.detectedHeaders.panelColumn).toBe("PANEL NAME");
-    expect(parsed.detectedHeaders.quantityColumn).toBe("QUANTITY");
+    assert.equal(parsed.detectedHeaders.workOrderColumn, "WO:NO");
+    assert.equal(parsed.detectedHeaders.projectColumn, "PROJECT");
+    assert.equal(parsed.detectedHeaders.panelColumn, "PANEL NAME");
+    assert.equal(parsed.detectedHeaders.quantityColumn, "QUANTITY");
 
     const wo137 = parsed.workOrders.find(
       (w) => w.workOrderNo === "SEEPL/137/26-27"
     );
-    expect(wo137).toBeDefined();
-    expect(wo137!.project).toContain("TSMT GUJARAT");
-    expect(wo137!.panels.length).toBeGreaterThan(20);
-    expect(wo137!.hasDuplicates).toBe(true);
+    assert.ok(wo137);
+    assert.ok(wo137.project.includes("TSMT GUJARAT"));
+    assert.ok(wo137.panels.length > 20);
+    assert.equal(wo137.hasDuplicates, true);
 
     const wo129 = parsed.workOrders.find((w) => w.workOrderNo === "129");
-    expect(wo129).toBeDefined();
-    expect(wo129!.warnings.length).toBeGreaterThan(0);
+    assert.ok(wo129);
+    assert.ok(wo129.warnings.length > 0);
   });
 });
 
-describe("Validation & Auth Security", () => {
+describe("Validation & Direct Operator Access", () => {
   it("flags missing mandatory fields before finalization", () => {
     const payload = createDefaultPayload();
     const issues = validateForFinalization(payload);
-    expect(issues.length).toBeGreaterThan(0);
+    assert.ok(issues.length > 0);
 
     payload.workOrderNo = "SEEPL/137/26-27";
     payload.repNo = "202612137/26-27";
@@ -112,24 +112,14 @@ describe("Validation & Auth Security", () => {
     payload.testedBy = "Mr. BALAJI.G";
     payload.witnessedBy = "Mr. PALANI.A";
 
-    expect(validateForFinalization(payload)).toHaveLength(0);
+    assert.equal(validateForFinalization(payload).length, 0);
   });
 
-  it("hashes passwords with scrypt and verifies HMAC session tokens", () => {
-    const hash = hashPassword("StrongPass!2026");
-    expect(verifyPassword("StrongPass!2026", hash)).toBe(true);
-    expect(verifyPassword("WrongPass", hash)).toBe(false);
-
-    const token = createSessionToken({
-      id: "user-1",
-      email: "admin@seepl.in",
-      name: "Admin",
-      role: "ADMIN",
-    });
-    const decoded = verifySessionToken(token);
-    expect(decoded?.email).toBe("admin@seepl.in");
-    expect(decoded?.role).toBe("ADMIN");
-    expect(verifySessionToken(`${token}tampered`)).toBeNull();
+  it("returns default operator session without login credentials", async () => {
+    const user = await getSessionUser();
+    assert.equal(user.role, "ADMIN");
+    const auth = await requireAuth(["ADMIN", "ENGINEER"]);
+    assert.ok("user" in auth);
   });
 });
 
@@ -155,19 +145,18 @@ describe("3-Page PDF Certificate Generator", () => {
       updatedAt: new Date().toISOString(),
     });
 
-    expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
-    expect(buffer.length).toBeGreaterThan(15000);
-    // Count PDF /Type /Page dictionary objects (excluding /Pages)
+    assert.equal(buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+    assert.ok(buffer.length > 15000);
     const pdfStr = buffer.toString("latin1");
     const pageMatches = pdfStr.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(3);
+    assert.equal(pageMatches.length, 3);
   });
 });
 
 describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => {
   const dataDir = path.join(process.cwd(), ".data");
 
-  afterAll(() => {
+  after(() => {
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
 
@@ -184,7 +173,7 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
       byteSize: 68,
       dataBase64: TRANSPARENT_PNG_BASE64,
       isDefault: true,
-      uploadedBy: "admin@seepl.in",
+      uploadedBy: "qc@seepl.in",
     });
 
     const seal = await createStoredAsset({
@@ -197,7 +186,7 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
       byteSize: 68,
       dataBase64: TRANSPARENT_PNG_BASE64,
       isDefault: true,
-      uploadedBy: "admin@seepl.in",
+      uploadedBy: "qc@seepl.in",
     });
 
     const payload = createDefaultPayload();
@@ -220,45 +209,45 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
     const draft = await createCertificate({
       payload,
       status: "DRAFT",
-      userEmail: "engineer@seepl.in",
+      userEmail: "qc@seepl.in",
     });
-    expect(draft.status).toBe("DRAFT");
-    expect(draft.currentRevision).toBe(1);
+    assert.equal(draft.status, "DRAFT");
+    assert.equal(draft.currentRevision, 1);
 
     const finalized = await updateCertificate(draft.id, {
       payload,
       status: "FINALIZED",
-      userEmail: "engineer@seepl.in",
+      userEmail: "qc@seepl.in",
       changeNote: "Final QC sign-off",
     });
-    expect(finalized.status).toBe("FINALIZED");
-    expect(finalized.currentRevision).toBe(2);
+    assert.equal(finalized.status, "FINALIZED");
+    assert.equal(finalized.currentRevision, 2);
 
     const revised = await updateCertificate(draft.id, {
       payload: { ...payload, quantity: "02" },
       status: "FINALIZED",
-      userEmail: "admin@seepl.in",
+      userEmail: "qc@seepl.in",
       changeNote: "Updated quantity to 02",
     });
-    expect(revised.currentRevision).toBe(3);
+    assert.equal(revised.currentRevision, 3);
 
     const revisions = await getCertificateRevisions(draft.id);
-    expect(revisions).toHaveLength(3);
-    expect(revisions[0].revisionNumber).toBe(3);
-    expect(revisions[1].payload.quantity).toBe("01");
+    assert.equal(revisions.length, 3);
+    assert.equal(revisions[0].revisionNumber, 3);
+    assert.equal(revisions[1].payload.quantity, "01");
 
     const dup = await findDuplicateRepNo("202611137/26-27");
-    expect(dup?.id).toBe(draft.id);
+    assert.equal(dup?.id, draft.id);
 
     const searchMatches = await listCertificates({
       workOrderNo: "137",
       status: "FINALIZED",
     });
-    expect(searchMatches).toHaveLength(1);
+    assert.equal(searchMatches.length, 1);
 
     const stats = await getDashboardStats();
-    expect(stats.totalCount).toBe(1);
-    expect(stats.finalizedCount).toBe(1);
+    assert.equal(stats.totalCount, 1);
+    assert.equal(stats.finalizedCount, 1);
 
     const withDrive = await updateCertificateDriveLink(
       draft.id,
@@ -266,36 +255,37 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
       "drive-file-xyz",
       "https://drive.google.com/file/d/drive-file-xyz/view"
     );
-    expect(withDrive?.driveFileId).toBe("drive-file-xyz");
-    expect(withDrive?.drivePdfUrl).toContain("drive-file-xyz");
-    expect(isAppsScriptConfigured()).toBe(false);
+    assert.equal(withDrive?.driveFileId, "drive-file-xyz");
+    assert.ok(withDrive?.drivePdfUrl?.includes("drive-file-xyz"));
+    assert.equal(isAppsScriptConfigured(), false);
 
     const pdfWithAssets = await generateFatPdfBuffer(revised.payload, {
       ...STANDARD_COMPANY_SETTINGS,
       defaultCompanySealId: seal.id,
       updatedAt: new Date().toISOString(),
     });
-    expect(pdfWithAssets.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    assert.equal(pdfWithAssets.subarray(0, 5).toString("ascii"), "%PDF-");
     const pageMatches =
       pdfWithAssets.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(3);
+    assert.equal(pageMatches.length, 3);
 
     await deleteCertificate(draft.id);
-    expect(await listCertificates()).toHaveLength(0);
+    assert.equal((await listCertificates()).length, 0);
   });
 
   it("chunks and reassembles base64 assets safely under Google Sheets 50k cell limit", () => {
     const sample = "A".repeat(95_000);
     const chunks = chunkBase64(sample, 40_000);
-    expect(chunks).toHaveLength(3);
-    expect(chunks.every((c) => c.length <= 40_000)).toBe(true);
-    const restored = reassembleBase64(
-      [
-        { chunkIndex: 2, chunkData: chunks[2] },
-        { chunkIndex: 0, chunkData: chunks[0] },
-        { chunkIndex: 1, chunkData: chunks[1] },
-      ]
+    assert.equal(chunks.length, 3);
+    assert.equal(
+      chunks.every((c) => c.length <= 40_000),
+      true
     );
-    expect(restored).toBe(sample);
+    const restored = reassembleBase64([
+      { chunkIndex: 2, chunkData: chunks[2] },
+      { chunkIndex: 0, chunkData: chunks[0] },
+      { chunkIndex: 1, chunkData: chunks[1] },
+    ]);
+    assert.equal(restored, sample);
   });
 });

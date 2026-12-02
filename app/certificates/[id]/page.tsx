@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import CertificateWizard from "@/components/CertificateWizard";
 import { getSessionUser } from "@/lib/auth";
@@ -16,8 +16,6 @@ export default async function CertificateDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
-
   const { id } = await params;
   const [certificate, revisions, settings] = await Promise.all([
     getCertificateById(id),

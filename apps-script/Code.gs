@@ -24,7 +24,6 @@ var DEFAULT_DRIVE_FOLDER_NAME = "SEEPL FAT Certificates";
 var FALLBACK_SHARED_SECRET = "CHANGE_ME_SEEPL_APPS_SCRIPT_SECRET";
 
 var TABS = {
-  USERS: "FAT_Users",
   SETTINGS: "FAT_Settings",
   ASSETS: "FAT_Assets",
   ASSET_CHUNKS: "FAT_Asset_Chunks",
@@ -33,16 +32,6 @@ var TABS = {
 };
 
 var HEADERS = {
-  FAT_Users: [
-    "id",
-    "email",
-    "name",
-    "role",
-    "password_hash",
-    "active",
-    "created_at",
-    "updated_at",
-  ],
   FAT_Settings: [
     "id",
     "company_name",

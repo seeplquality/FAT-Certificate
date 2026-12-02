@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import DashboardClient from "@/components/DashboardClient";
 import { getSessionUser } from "@/lib/auth";
@@ -8,8 +7,6 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
-
   const stats = await getDashboardStats();
 
   return (
