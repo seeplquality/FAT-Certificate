@@ -9,6 +9,27 @@ export const DEFAULT_TESTED_SIGNATURE_ID = "default-tested-balaji";
 export const DEFAULT_WITNESSED_SIGNATURE_ID = "default-witnessed-palani";
 export const DEFAULT_COMPANY_SEAL_ID = "default-seepl-seal";
 
+/**
+ * Resolves an asset reference (built-in default ID, inline data URL, or stored asset ID)
+ * into a direct browser-loadable image URL.
+ */
+export function resolveAssetImageUrl(
+  assetIdOrDataUrl: string | null | undefined
+): string | null {
+  if (!assetIdOrDataUrl) return null;
+  if (assetIdOrDataUrl.startsWith("data:image/")) return assetIdOrDataUrl;
+  if (assetIdOrDataUrl === DEFAULT_TESTED_SIGNATURE_ID) {
+    return "/images/defaults/tested-balaji.png";
+  }
+  if (assetIdOrDataUrl === DEFAULT_WITNESSED_SIGNATURE_ID) {
+    return "/images/defaults/witnessed-palani.png";
+  }
+  if (assetIdOrDataUrl === DEFAULT_COMPANY_SEAL_ID) {
+    return "/images/defaults/seepl-seal.png";
+  }
+  return `/api/assets/${assetIdOrDataUrl}`;
+}
+
 export const STANDARD_COMPANY_SETTINGS: Omit<CompanySettings, "updatedAt"> = {
   id: "default",
   companyName: "Saravanan Electricals & Engineering Pvt. Ltd.",

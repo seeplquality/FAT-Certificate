@@ -23,6 +23,7 @@ import {
   STANDARD_COMPANY_SETTINGS,
   suggestUniqueRepNo,
 } from "../lib/defaults";
+import { generateFatDocxBuffer } from "../lib/docx/generateFatDocx";
 import { generateFatPdfBuffer } from "../lib/pdf/generateFatPdf";
 import { parseCsvRows, parseSheetMatrix } from "../lib/sheets";
 import { OFFLINE_WORK_ORDER_CSV } from "../lib/sheets-snapshot";
@@ -273,6 +274,13 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
     const pageMatches =
       pdfWithAssets.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
     assert.equal(pageMatches.length, 3);
+
+    const docxWithDefaults = await generateFatDocxBuffer(createDefaultPayload(), {
+      ...STANDARD_COMPANY_SETTINGS,
+      updatedAt: new Date().toISOString(),
+    });
+    assert.equal(docxWithDefaults.subarray(0, 2).toString("ascii"), "PK");
+    assert.ok(docxWithDefaults.byteLength > 15_000);
 
     await deleteCertificate(draft.id);
     assert.equal((await listCertificates()).length, 0);

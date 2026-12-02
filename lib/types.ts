@@ -213,7 +213,7 @@ export interface WorkOrderGroup {
 }
 
 export interface SheetsSyncResult {
-  source: "GOOGLE_SHEETS_LIVE" | "OFFLINE_SNAPSHOT" | "ERROR";
+  source: "GOOGLE_SHEETS_LIVE" | "EXCEL_UPLOAD" | "OFFLINE_SNAPSHOT" | "ERROR";
   spreadsheetId: string;
   worksheetTitle: string;
   worksheetGid: string;

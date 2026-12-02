@@ -81,6 +81,17 @@ export async function resolveAssetBuffer(
   assetId: string | null | undefined
 ): Promise<{ buffer: Buffer; mimeType: string } | null> {
   if (!assetId) return null;
+
+  const dataMatch = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i.exec(
+    assetId.trim()
+  );
+  if (dataMatch) {
+    return {
+      buffer: Buffer.from(dataMatch[2], "base64"),
+      mimeType: dataMatch[1].toLowerCase(),
+    };
+  }
+
   const asset = await getAssetWithData(assetId);
   if (!asset?.dataBase64) return null;
 

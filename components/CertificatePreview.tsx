@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { formatDisplayDate } from "@/lib/defaults";
+import { formatDisplayDate, resolveAssetImageUrl } from "@/lib/defaults";
 import {
   CompanySettings,
   FatCertificatePayload,
@@ -393,9 +393,9 @@ export default function CertificatePreview({
                 {payload.testedBy || "—"}
               </td>
               <td className="border border-black p-1.5 text-center h-12">
-                {payload.testedBySignatureId ? (
+                {resolveAssetImageUrl(payload.testedBySignatureId) ? (
                   <img
-                    src={`/api/assets/${payload.testedBySignatureId}`}
+                    src={resolveAssetImageUrl(payload.testedBySignatureId)!}
                     alt="Tested By Signature"
                     className="h-9 mx-auto object-contain"
                   />
@@ -408,9 +408,9 @@ export default function CertificatePreview({
               <td className="border border-black p-2 font-bold">Witnessed by</td>
               <td className="border border-black p-2">{payload.witnessedBy || "—"}</td>
               <td className="border border-black p-1.5 text-center h-12">
-                {payload.witnessedBySignatureId ? (
+                {resolveAssetImageUrl(payload.witnessedBySignatureId) ? (
                   <img
-                    src={`/api/assets/${payload.witnessedBySignatureId}`}
+                    src={resolveAssetImageUrl(payload.witnessedBySignatureId)!}
                     alt="Witnessed By Signature"
                     className="h-9 mx-auto object-contain"
                   />
@@ -428,10 +428,10 @@ export default function CertificatePreview({
         </table>
 
         {/* Center-Bottom Company Seal */}
-        {sealId && (
+        {resolveAssetImageUrl(sealId) && (
           <div className="mt-4 flex justify-center">
             <img
-              src={`/api/assets/${sealId}`}
+              src={resolveAssetImageUrl(sealId)!}
               alt="SEEPL Company Seal"
               className="h-20 w-auto object-contain"
             />

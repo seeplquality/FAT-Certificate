@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   CloudUpload,
   Copy,
   Download,
@@ -35,6 +36,7 @@ import {
   DROPDOWN_OPTIONS,
   formatDisplayDate,
   generateRepNo,
+  resolveAssetImageUrl,
   STANDARD_FIELD_DEFAULTS,
   STANDARD_TEST_DETAILS,
 } from "@/lib/defaults";
@@ -104,15 +106,19 @@ export default function CertificateWizard({
     setPreviewPage(nextStep);
   };
 
-  // Google Sheets state
+  // Google Sheets & Excel upload state
   const [sheetsData, setSheetsData] = useState<SheetsSyncResult | null>(null);
   const [sheetsLoading, setSheetsLoading] = useState<boolean>(true);
+  const [excelUploading, setExcelUploading] = useState<boolean>(false);
+  const [updateExcelMenuOpen, setUpdateExcelMenuOpen] = useState<boolean>(false);
   const [woSearch, setWoSearch] = useState<string>("");
   const [woDropdownOpen, setWoDropdownOpen] = useState<boolean>(false);
   const [selectedWoGroup, setSelectedWoGroup] = useState<WorkOrderGroup | null>(
     null
   );
   const woBoxRef = useRef<HTMLDivElement>(null);
+  const excelMenuRef = useRef<HTMLDivElement>(null);
+  const excelFileInputRef = useRef<HTMLInputElement>(null);
 
   // Assets (signatures & seal)
   const [assets, setAssets] = useState<StoredAsset[]>([]);
@@ -135,21 +141,57 @@ export default function CertificateWizard({
   } | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
 
-  // PDF Preview Modal
+  // PDF & Word export state
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [pdfGenerating, setPdfGenerating] = useState<boolean>(false);
+  const [docxGenerating, setDocxGenerating] = useState<boolean>(false);
   const pdfIframeRef = useRef<HTMLIFrameElement>(null);
 
-  // Close WO dropdown on outside click
+  // Close WO dropdown & Excel menu on outside click
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       if (woBoxRef.current && !woBoxRef.current.contains(e.target as Node)) {
         setWoDropdownOpen(false);
       }
+      if (excelMenuRef.current && !excelMenuRef.current.contains(e.target as Node)) {
+        setUpdateExcelMenuOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
+
+  async function handleUploadExcelFile(file: File) {
+    setExcelUploading(true);
+    setUpdateExcelMenuOpen(false);
+    setBanner(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/sheets/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json()) as SheetsSyncResult & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to parse uploaded Excel file.");
+      }
+      setSheetsData(data);
+      setSelectedWoGroup(null);
+      setBanner({
+        type: "success",
+        text: `Loaded ${data.totalWorkOrders} work orders from ${file.name}.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Failed to upload Excel file.",
+      });
+    } finally {
+      setExcelUploading(false);
+    }
+  }
 
   // Load Google Sheets Work Orders & Saved Assets
   const loadWorkOrders = useCallback(async (forceRefresh = false) => {
@@ -305,13 +347,27 @@ export default function CertificateWizard({
     }));
   }
 
+  async function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function handleUploadSignature(
     file: File,
     kind: "TESTED_SIGNATURE" | "WITNESSED_SIGNATURE"
   ) {
     setUploadingAssetKind(kind);
     setBanner(null);
+    const targetField =
+      kind === "TESTED_SIGNATURE"
+        ? "testedBySignatureId"
+        : "witnessedBySignatureId";
     try {
+      const dataUrl = await readFileAsDataUrl(file);
       const formData = new FormData();
       formData.append("file", file);
       formData.append("kind", kind);
@@ -327,33 +383,71 @@ export default function CertificateWizard({
       );
       formData.append("isDefault", "false");
 
-      const res = await fetch("/api/assets", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await res.json()) as { asset?: StoredAsset; error?: string };
-      if (!res.ok || !data.asset) {
-        throw new Error(data.error || "Signature upload failed.");
+      try {
+        const res = await fetch("/api/assets", {
+          method: "POST",
+          body: formData,
+        });
+        const data = (await res.json()) as { asset?: StoredAsset; error?: string };
+        if (res.ok && data.asset) {
+          setAssets((prev) => [data.asset!, ...prev]);
+          updateField(targetField, data.asset.id);
+          setBanner({
+            type: "success",
+            text: "Signature image uploaded and attached to certificate.",
+          });
+          return;
+        }
+      } catch {
+        // Fall back to direct inline data URL attachment below
       }
 
-      setAssets((prev) => [data.asset!, ...prev]);
-      updateField(
-        kind === "TESTED_SIGNATURE"
-          ? "testedBySignatureId"
-          : "witnessedBySignatureId",
-        data.asset.id
-      );
+      updateField(targetField, dataUrl);
       setBanner({
         type: "success",
-        text: "Signature image uploaded and attached to certificate.",
+        text: "Signature attached to this certificate and ready for Preview, PDF & Word.",
       });
     } catch (err) {
       setBanner({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to upload signature.",
+        text: err instanceof Error ? err.message : "Failed to load signature.",
       });
     } finally {
       setUploadingAssetKind(null);
+    }
+  }
+
+  async function handleDownloadDocx() {
+    setDocxGenerating(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/docx/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || "Failed to generate Word document.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const safeRep = (payload.repNo || "Draft").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `SEEPL_FAT_${safeRep}.docx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Word document generation error.",
+      });
+    } finally {
+      setDocxGenerating(false);
     }
   }
 
@@ -582,25 +676,67 @@ export default function CertificateWizard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => loadWorkOrders(true)}
-            disabled={sheetsLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition disabled:opacity-50"
-          >
-            {sheetsLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FileSpreadsheet className="h-3.5 w-3.5" />
+          <div ref={excelMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setUpdateExcelMenuOpen((prev) => !prev)}
+              disabled={sheetsLoading || excelUploading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition disabled:opacity-50"
+            >
+              {sheetsLoading || excelUploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              )}
+              Update Excel
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </button>
+
+            <input
+              ref={excelFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) {
+                  handleUploadExcelFile(file);
+                }
+              }}
+            />
+
+            {updateExcelMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-40">
+                <button
+                  type="button"
+                  onClick={() => excelFileInputRef.current?.click()}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2"
+                >
+                  <Upload className="h-3.5 w-3.5 text-emerald-600" />
+                  Upload New Excel / CSV File
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUpdateExcelMenuOpen(false);
+                    loadWorkOrders(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
+                  Sync from Google Sheet
+                </button>
+              </div>
             )}
-            Update Excel
-          </button>
+          </div>
 
           {sheetsData && (
             <>
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
-                  sheetsData.source === "GOOGLE_SHEETS_LIVE"
+                  sheetsData.source === "GOOGLE_SHEETS_LIVE" ||
+                  sheetsData.source === "EXCEL_UPLOAD"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : sheetsData.source === "OFFLINE_SNAPSHOT"
                     ? "bg-amber-50 text-amber-800 border-amber-200"
@@ -609,7 +745,8 @@ export default function CertificateWizard({
               >
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    sheetsData.source === "GOOGLE_SHEETS_LIVE"
+                    sheetsData.source === "GOOGLE_SHEETS_LIVE" ||
+                    sheetsData.source === "EXCEL_UPLOAD"
                       ? "bg-emerald-500"
                       : sheetsData.source === "OFFLINE_SNAPSHOT"
                       ? "bg-amber-500"
@@ -618,6 +755,8 @@ export default function CertificateWizard({
                 />
                 {sheetsData.source === "GOOGLE_SHEETS_LIVE"
                   ? "Apps Script Synced"
+                  : sheetsData.source === "EXCEL_UPLOAD"
+                  ? "Excel Uploaded"
                   : sheetsData.source === "OFFLINE_SNAPSHOT"
                   ? "Snapshot Mode"
                   : "Sheet Error"}
@@ -850,59 +989,8 @@ export default function CertificateWizard({
              ================================================================= */}
           {step === 1 && (
             <div className="space-y-6">
-              {/* Google Sheets Work Order Integration Card */}
+              {/* Work Order & Report Identity Card */}
               <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                      Work Order Source (Google Sheets) &amp; Report Identity
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Select a Work Order to auto-populate Panel Description, Client,
-                      Quantity &amp; Project. All fields remain editable.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {sheetsData && (
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          sheetsData.source === "GOOGLE_SHEETS_LIVE"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : sheetsData.source === "OFFLINE_SNAPSHOT"
-                            ? "bg-amber-50 text-amber-800 border border-amber-200"
-                            : "bg-rose-50 text-rose-700 border border-rose-200"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            sheetsData.source === "GOOGLE_SHEETS_LIVE"
-                              ? "bg-emerald-500"
-                              : sheetsData.source === "OFFLINE_SNAPSHOT"
-                              ? "bg-amber-500"
-                              : "bg-rose-500"
-                          }`}
-                        />
-                        {sheetsData.source === "GOOGLE_SHEETS_LIVE"
-                          ? `Live Sheet (${sheetsData.totalWorkOrders} WOs)`
-                          : sheetsData.source === "OFFLINE_SNAPSHOT"
-                          ? `Sheet Snapshot (${sheetsData.totalWorkOrders} WOs)`
-                          : "Sheet Error"}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => loadWorkOrders(true)}
-                      disabled={sheetsLoading}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${sheetsLoading ? "animate-spin" : ""}`}
-                      />
-                      Refresh Sheet
-                    </button>
-                  </div>
-                </div>
-
                 {/* Sheet Warnings */}
                 {sheetsData && sheetsData.warnings.length > 0 && (
                   <div className="bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 text-xs text-amber-900 space-y-1">
@@ -2123,9 +2211,9 @@ export default function CertificateWizard({
 
                     <div className="flex items-center justify-between gap-3">
                       <div className="h-14 w-36 rounded border border-dashed border-slate-300 bg-white flex items-center justify-center p-1">
-                        {payload.testedBySignatureId ? (
+                        {resolveAssetImageUrl(payload.testedBySignatureId) ? (
                           <img
-                            src={`/api/assets/${payload.testedBySignatureId}`}
+                            src={resolveAssetImageUrl(payload.testedBySignatureId)!}
                             alt="Tested By Signature"
                             className="max-h-full max-w-full object-contain"
                           />
@@ -2150,6 +2238,7 @@ export default function CertificateWizard({
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = "";
                               if (file) {
                                 handleUploadSignature(file, "TESTED_SIGNATURE");
                               }
@@ -2218,9 +2307,9 @@ export default function CertificateWizard({
 
                     <div className="flex items-center justify-between gap-3">
                       <div className="h-14 w-36 rounded border border-dashed border-slate-300 bg-white flex items-center justify-center p-1">
-                        {payload.witnessedBySignatureId ? (
+                        {resolveAssetImageUrl(payload.witnessedBySignatureId) ? (
                           <img
-                            src={`/api/assets/${payload.witnessedBySignatureId}`}
+                            src={resolveAssetImageUrl(payload.witnessedBySignatureId)!}
                             alt="Witnessed By Signature"
                             className="max-h-full max-w-full object-contain"
                           />
@@ -2245,6 +2334,7 @@ export default function CertificateWizard({
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = "";
                               if (file) {
                                 handleUploadSignature(file, "WITNESSED_SIGNATURE");
                               }
@@ -2296,11 +2386,15 @@ export default function CertificateWizard({
                   </div>
 
                   <div className="h-20 w-28 rounded border border-dashed border-slate-300 bg-white flex items-center justify-center p-1.5 shrink-0">
-                    {payload.companySealId || settings.defaultCompanySealId ? (
+                    {resolveAssetImageUrl(
+                      payload.companySealId || settings.defaultCompanySealId
+                    ) ? (
                       <img
-                        src={`/api/assets/${
-                          payload.companySealId || settings.defaultCompanySealId
-                        }`}
+                        src={
+                          resolveAssetImageUrl(
+                            payload.companySealId || settings.defaultCompanySealId
+                          )!
+                        }
                         alt="SEEPL Company Seal"
                         className="max-h-full max-w-full object-contain"
                       />
@@ -2343,21 +2437,52 @@ export default function CertificateWizard({
                 </button>
               </div>
 
-              {!readOnly && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => saveCertificate("DRAFT")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition"
-                >
-                  {saving ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Save className="h-3.5 w-3.5" />
-                  )}
-                  Save Draft
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {!readOnly && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => saveCertificate("DRAFT")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    Save Draft
+                  </button>
+                )}
+                {certificateId ? (
+                  <button
+                    type="button"
+                    disabled={driveUploading}
+                    onClick={handleUploadToDrive}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition"
+                  >
+                    {driveUploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CloudUpload className="h-3.5 w-3.5" />
+                    )}
+                    Save PDF to Drive
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pdfGenerating}
+                    onClick={openPdfPreviewFromPayload}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+                  >
+                    {pdfGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileCheck2 className="h-3.5 w-3.5" />
+                    )}
+                    PDF Preview
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2373,39 +2498,23 @@ export default function CertificateWizard({
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  Generate &amp; Download PDF
+                  Download PDF
                 </button>
               )}
 
-              {certificateId ? (
-                <button
-                  type="button"
-                  disabled={driveUploading}
-                  onClick={handleUploadToDrive}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 shadow-xs transition"
-                >
-                  {driveUploading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <CloudUpload className="h-4 w-4" />
-                  )}
-                  Save PDF to Drive
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={pdfGenerating}
-                  onClick={openPdfPreviewFromPayload}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 shadow-xs transition"
-                >
-                  {pdfGenerating ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <FileCheck2 className="h-4 w-4" />
-                  )}
-                  Live PDF Preview
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={docxGenerating}
+                onClick={handleDownloadDocx}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 shadow-xs transition"
+              >
+                {docxGenerating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileText className="h-4 w-4" />
+                )}
+                Download Word (.docx)
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1">

@@ -214,6 +214,12 @@ export default function FatHistoryLog({
                       <td className="px-3.5 py-2.5">
                         <div className="inline-flex items-center gap-1.5">
                           <a
+                            href={`/api/certificates/${cert.id}/docx`}
+                            className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px] hover:bg-blue-100"
+                          >
+                            DOCX
+                          </a>
+                          <a
                             href={`/api/certificates/${cert.id}/pdf?download=1`}
                             className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px] hover:bg-rose-100"
                           >

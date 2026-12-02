@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { resolveAssetImageUrl } from "@/lib/defaults";
 import {
   AssetKind,
   SheetsSyncResult,
@@ -288,7 +289,7 @@ export default function SettingsClient({
 
                 <div className="h-20 bg-slate-50 border border-slate-200 rounded flex items-center justify-center p-2">
                   <img
-                    src={`/api/assets/${asset.id}`}
+                    src={resolveAssetImageUrl(asset.id) || `/api/assets/${asset.id}`}
                     alt={asset.label}
                     className="max-h-full max-w-full object-contain"
                   />

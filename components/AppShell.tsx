@@ -1,18 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import {
-  Building2,
-  FileCheck2,
-  FilePlus2,
-  LayoutDashboard,
-  Menu,
-  Search,
-  Settings,
-  X,
-} from "lucide-react";
 import { UserRole } from "@/lib/types";
 
 export interface AppShellUser {
@@ -31,15 +20,6 @@ interface AppShellProps {
   headerRight?: React.ReactNode;
 }
 
-const NAV_ITEMS = [
-  { href: "/", label: "FAT Studio", icon: LayoutDashboard },
-  { href: "/certificates/new", label: "New Certificate", icon: FilePlus2 },
-  { href: "/certificates", label: "Saved", icon: FileCheck2 },
-  { href: "/search", label: "Search", icon: Search },
-  { href: "/settings", label: "Settings & Seal", icon: Settings },
-  { href: "/company", label: "Company", icon: Building2 },
-];
-
 export default function AppShell({
   children,
   title,
@@ -47,20 +27,6 @@ export default function AppShell({
   actions,
   headerRight,
 }: AppShellProps) {
-  const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const isNavActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href === "/certificates") {
-      return (
-        pathname === "/certificates" ||
-        (pathname.startsWith("/certificates/") && pathname !== "/certificates/new")
-      );
-    }
-    return pathname === href || pathname.startsWith(`${href}/`);
-  };
-
   return (
     <div className="min-h-screen bg-[#f4f7fb] flex flex-col">
       {/* Top Bar matching SEEPL NCR 2.2 Industrial Light UI */}
@@ -90,66 +56,13 @@ export default function AppShell({
             </div>
           </Link>
 
-          {/* Desktop Navigation Pills */}
-          <nav className="hidden xl:flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = isNavActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    active
-                      ? "bg-white text-blue-700 shadow-xs border border-slate-200/80"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Right Status / Mobile Toggle */}
-          <div className="flex items-center gap-2 shrink-0">
-            {headerRight}
-            <button
-              type="button"
-              onClick={() => setMobileOpen((p) => !p)}
-              className="xl:hidden p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-              aria-label="Toggle menu"
-            >
-              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
+          {/* Right Status */}
+          {headerRight && (
+            <div className="flex items-center gap-2 shrink-0">
+              {headerRight}
+            </div>
+          )}
         </div>
-
-        {/* Tablet/Mobile Nav Drawer */}
-        {mobileOpen && (
-          <div className="xl:hidden border-t border-slate-200 bg-white px-4 py-3 flex flex-wrap gap-1.5">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = isNavActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold ${
-                    active
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        )}
       </header>
 
       {/* Optional Sub-Header (used on secondary pages) */}
