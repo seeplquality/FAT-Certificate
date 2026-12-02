@@ -1,5 +1,5 @@
-import { getCompanySettings, updateCertificateDriveLink } from "./db";
-import { getDriveConfigSummary, uploadPdfToGoogleDrive } from "./drive";
+import { asUploadPdfToDrive, isAppsScriptConfigured } from "./apps-script";
+import { getCompanySettings } from "./db";
 import { generateFatPdfBuffer } from "./pdf/generateFatPdf";
 import { CertificateRecord } from "./types";
 
@@ -11,11 +11,10 @@ export async function archiveCertificatePdfToDrive(
   uploaded: boolean;
   warning: string | null;
 }> {
-  const cfg = getDriveConfigSummary();
-  if (!cfg.configured) {
+  if (!isAppsScriptConfigured()) {
     if (options.throwOnUnconfigured) {
       throw new Error(
-        "Google Drive archival is not configured. Set GOOGLE_DRIVE_FOLDER_ID and Google credentials."
+        "Google Apps Script is not configured. Set APPS_SCRIPT_URL and APPS_SCRIPT_SECRET."
       );
     }
     return { certificate: cert, uploaded: false, warning: null };
@@ -30,20 +29,15 @@ export async function archiveCertificatePdfToDrive(
     );
     const fileName = `SEEPL_FAT_${safeBase}_R${cert.currentRevision}.pdf`;
 
-    const uploaded = await uploadPdfToGoogleDrive({
+    const uploaded = await asUploadPdfToDrive({
       pdfBuffer,
       fileName,
+      certificateId: cert.id,
+      revisionNumber: cert.currentRevision,
     });
 
-    const updated = await updateCertificateDriveLink(
-      cert.id,
-      cert.currentRevision,
-      uploaded.fileId,
-      uploaded.webViewLink
-    );
-
     return {
-      certificate: updated || {
+      certificate: {
         ...cert,
         driveFileId: uploaded.fileId,
         drivePdfUrl: uploaded.webViewLink,

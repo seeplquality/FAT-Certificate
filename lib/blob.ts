@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { put } from "@vercel/blob";
 import { createStoredAsset, getAssetWithData } from "./db";
 import { AssetKind, StoredAsset } from "./types";
 
@@ -42,7 +41,9 @@ export async function uploadImageAsset(input: {
   uploadedBy: string;
 }): Promise<StoredAsset> {
   if (!ALLOWED_MIME_TYPES.has(input.file.type)) {
-    throw new Error("Only PNG or JPG/JPEG image files are supported for signatures and seals.");
+    throw new Error(
+      "Only PNG or JPG/JPEG image files are supported for signatures and seals."
+    );
   }
   if (input.file.size === 0 || input.file.size > MAX_UPLOAD_BYTES) {
     throw new Error("Image file size must be between 1 byte and 2 MB.");
@@ -61,18 +62,6 @@ export async function uploadImageAsset(input: {
   const id = crypto.randomUUID();
   const ext = detectedMime === "image/png" ? "png" : "jpg";
   const safeFileName = `${input.kind.toLowerCase()}-${id}.${ext}`;
-  let blobUrl: string | null = null;
-
-  if (process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
-    const blob = await put(`seepl-assets/${safeFileName}`, buffer, {
-      access: "public",
-      contentType: detectedMime,
-    });
-    blobUrl = blob.url;
-  }
-
-  // Always retain base64 in DB when Vercel Blob is not used (and safe fallback for PDFKit)
-  const dataBase64 = blobUrl ? null : buffer.toString("base64");
 
   return createStoredAsset({
     id,
@@ -82,8 +71,7 @@ export async function uploadImageAsset(input: {
     mimeType: detectedMime,
     fileName: input.file.name || safeFileName,
     byteSize: buffer.length,
-    blobUrl,
-    dataBase64,
+    dataBase64: buffer.toString("base64"),
     isDefault: input.isDefault,
     uploadedBy: input.uploadedBy,
   });
@@ -94,24 +82,10 @@ export async function resolveAssetBuffer(
 ): Promise<{ buffer: Buffer; mimeType: string } | null> {
   if (!assetId) return null;
   const asset = await getAssetWithData(assetId);
-  if (!asset) return null;
+  if (!asset?.dataBase64) return null;
 
-  if (asset.dataBase64) {
-    return {
-      buffer: Buffer.from(asset.dataBase64, "base64"),
-      mimeType: asset.mimeType,
-    };
-  }
-
-  if (asset.blobUrl) {
-    const res = await fetch(asset.blobUrl, { cache: "no-store" });
-    if (!res.ok) return null;
-    const arr = await res.arrayBuffer();
-    return {
-      buffer: Buffer.from(arr),
-      mimeType: asset.mimeType,
-    };
-  }
-
-  return null;
+  return {
+    buffer: Buffer.from(asset.dataBase64, "base64"),
+    mimeType: asset.mimeType,
+  };
 }

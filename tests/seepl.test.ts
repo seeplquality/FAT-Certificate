@@ -18,7 +18,7 @@ import {
   updateCertificate,
   updateCertificateDriveLink,
 } from "@/lib/db";
-import { getDriveConfigSummary } from "@/lib/drive";
+import { chunkBase64, isAppsScriptConfigured, reassembleBase64 } from "@/lib/apps-script";
 import {
   createDefaultPayload,
   formatDisplayDate,
@@ -28,7 +28,6 @@ import {
   suggestUniqueRepNo,
 } from "@/lib/defaults";
 import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
-import { chunkBase64, reassembleBase64 } from "@/lib/sheets-db";
 import { OFFLINE_WORK_ORDER_CSV } from "@/lib/sheets-snapshot";
 import { parseCsvRows, parseSheetMatrix } from "@/lib/sheets";
 import { validateForFinalization } from "@/lib/validation";
@@ -183,7 +182,6 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
       mimeType: "image/png",
       fileName: "balaji.png",
       byteSize: 68,
-      blobUrl: null,
       dataBase64: TRANSPARENT_PNG_BASE64,
       isDefault: true,
       uploadedBy: "admin@seepl.in",
@@ -197,7 +195,6 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
       mimeType: "image/png",
       fileName: "seal.png",
       byteSize: 68,
-      blobUrl: null,
       dataBase64: TRANSPARENT_PNG_BASE64,
       isDefault: true,
       uploadedBy: "admin@seepl.in",
@@ -271,7 +268,7 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
     );
     expect(withDrive?.driveFileId).toBe("drive-file-xyz");
     expect(withDrive?.drivePdfUrl).toContain("drive-file-xyz");
-    expect(getDriveConfigSummary().configured).toBe(false);
+    expect(isAppsScriptConfigured()).toBe(false);
 
     const pdfWithAssets = await generateFatPdfBuffer(revised.payload, {
       ...STANDARD_COMPANY_SETTINGS,

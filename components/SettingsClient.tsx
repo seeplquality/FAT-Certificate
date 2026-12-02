@@ -27,17 +27,12 @@ interface SettingsClientProps {
   sheetsSummary: {
     spreadsheetId: string;
     gid: string;
-    serviceAccountEmail: string | null;
+    appsScriptUrl: string | null;
     configured: boolean;
     offlineSnapshotAllowed: boolean;
   };
-  driveSummary: {
-    configured: boolean;
-    folderId: string | null;
-    authMode: "OAUTH2_USER" | "SERVICE_ACCOUNT" | "NONE";
-  };
+  appsScriptConfigured: boolean;
   storageMode: string;
-  blobConfigured: boolean;
 }
 
 export default function SettingsClient({
@@ -45,9 +40,8 @@ export default function SettingsClient({
   initialAssets,
   initialUsers,
   sheetsSummary,
-  driveSummary,
+  appsScriptConfigured,
   storageMode,
-  blobConfigured,
 }: SettingsClientProps) {
   const isAdmin = currentUserRole === "ADMIN";
   const [assets, setAssets] = useState<StoredAsset[]>(initialAssets);
@@ -428,19 +422,17 @@ export default function SettingsClient({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="border border-slate-200 rounded-lg p-3.5">
             <div className="font-semibold text-slate-500 uppercase">
-              Database Storage
+              Database &amp; Sheet Backend
             </div>
             <div className="text-sm font-bold text-slate-900 mt-1">
-              {storageMode === "POSTGRES"
-                ? "PostgreSQL (Production)"
-                : storageMode === "GOOGLE_SHEETS"
-                ? "Google Sheets Backend (Production)"
+              {storageMode === "APPS_SCRIPT"
+                ? "Google Apps Script (Sheets + Drive)"
                 : storageMode === "LOCAL_FILE"
                 ? "Local Dev Persistence (.data)"
-                : "Backend Not Configured"}
+                : "Apps Script Not Configured"}
             </div>
           </div>
           <div className="border border-slate-200 rounded-lg p-3.5">
@@ -448,29 +440,17 @@ export default function SettingsClient({
               Google Drive PDF Archive
             </div>
             <div className="text-sm font-bold text-slate-900 mt-1 truncate">
-              {driveSummary.configured
-                ? `Enabled (${driveSummary.authMode})`
-                : "Not configured (Set GOOGLE_DRIVE_FOLDER_ID)"}
+              {appsScriptConfigured
+                ? "Enabled via Apps Script"
+                : "Not configured (Set APPS_SCRIPT_URL)"}
             </div>
           </div>
           <div className="border border-slate-200 rounded-lg p-3.5">
             <div className="font-semibold text-slate-500 uppercase">
-              Signature &amp; Seal Storage
-            </div>
-            <div className="text-sm font-bold text-slate-900 mt-1">
-              {blobConfigured
-                ? "Vercel Blob + Database"
-                : "Database Persistent Storage"}
-            </div>
-          </div>
-          <div className="border border-slate-200 rounded-lg p-3.5">
-            <div className="font-semibold text-slate-500 uppercase">
-              Google Service Account
+              Apps Script Endpoint
             </div>
             <div className="text-sm font-bold text-slate-900 mt-1 truncate">
-              {sheetsSummary.configured
-                ? sheetsSummary.serviceAccountEmail
-                : "Not configured (Snapshot fallback)"}
+              {sheetsSummary.appsScriptUrl || "Not configured (Snapshot fallback)"}
             </div>
           </div>
         </div>

@@ -1,4 +1,8 @@
-import { GoogleAuth } from "google-auth-library";
+import {
+  callAppsScript,
+  getAppsScriptConfig,
+  isAppsScriptConfigured,
+} from "./apps-script";
 import { OFFLINE_WORK_ORDER_CSV } from "./sheets-snapshot";
 import { SheetsSyncResult, WorkOrderGroup, WorkOrderRow } from "./types";
 
@@ -8,57 +12,13 @@ const DEFAULT_SHEET_GID = "2090056602";
 let cachedSync: { data: SheetsSyncResult; expiresAt: number } | null = null;
 const CACHE_TTL_MS = 60_000;
 
-interface GoogleSheetMetadata {
-  sheets?: Array<{
-    properties?: {
-      sheetId?: number;
-      title?: string;
-    };
-  }>;
-}
-
-function getSpreadsheetConfig() {
-  const spreadsheetId =
-    process.env.GOOGLE_SPREADSHEET_ID?.trim() || DEFAULT_SPREADSHEET_ID;
-  const gid = process.env.GOOGLE_SHEET_GID?.trim() || DEFAULT_SHEET_GID;
-
-  let clientEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim() || "";
-  let privateKey = process.env.GOOGLE_PRIVATE_KEY?.trim() || "";
-
-  const jsonRaw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
-  if ((!clientEmail || !privateKey) && jsonRaw) {
-    try {
-      const parsed = JSON.parse(jsonRaw) as {
-        client_email?: string;
-        private_key?: string;
-      };
-      clientEmail = clientEmail || parsed.client_email || "";
-      privateKey = privateKey || parsed.private_key || "";
-    } catch {
-      // Handled below as missing/invalid credentials
-    }
-  }
-
-  if (privateKey) {
-    privateKey = privateKey.replace(/\\n/g, "\n");
-  }
-
-  return {
-    spreadsheetId,
-    gid,
-    clientEmail,
-    privateKey,
-    hasCredentials: Boolean(clientEmail && privateKey),
-  };
-}
-
 export function getSheetsConfigSummary() {
-  const cfg = getSpreadsheetConfig();
+  const cfg = getAppsScriptConfig();
   return {
-    spreadsheetId: cfg.spreadsheetId,
-    gid: cfg.gid,
-    serviceAccountEmail: cfg.clientEmail || null,
-    configured: cfg.hasCredentials,
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
+    gid: DEFAULT_SHEET_GID,
+    appsScriptUrl: cfg.url ? `${cfg.url.slice(0, 48)}...` : null,
+    configured: cfg.configured,
     offlineSnapshotAllowed: process.env.ALLOW_OFFLINE_SHEET_SNAPSHOT !== "false",
   };
 }
@@ -225,7 +185,6 @@ export function parseSheetMatrix(
     };
   }
 
-  // Locate actual header row dynamically (usually row 0, but handles leading title rows)
   let headerRowIdx = 0;
   for (let i = 0; i < Math.min(rows.length, 10); i++) {
     const candidate = mapHeaderColumns(rows[i]);
@@ -293,7 +252,6 @@ export function parseSheetMatrix(
         }
         previousBlockWo = rawWo;
       }
-      // Reset inherited project/client when a brand new WO starts
       currentProject = rawProject || "";
       currentClient = rawClient || rawProject || "";
     } else {
@@ -302,9 +260,7 @@ export function parseSheetMatrix(
       else if (rawProject && !currentClient) currentClient = rawProject;
     }
 
-    if (!currentWo) {
-      continue;
-    }
+    if (!currentWo) continue;
 
     const rowWarnings: string[] = [];
     if (!currentProject) rowWarnings.push("Project name missing in sheet");
@@ -338,7 +294,6 @@ export function parseSheetMatrix(
         warnings: [...rowWarnings],
       });
     } else {
-      // Avoid exact duplicate panel+qty entries if sheet repeats rows
       const isExactDupPanel = existingGroup.panels.some(
         (p) =>
           p.panelDescription.toUpperCase() === panelRow.panelDescription.toUpperCase() &&
@@ -367,7 +322,6 @@ export function parseSheetMatrix(
     }
   }
 
-  // Reverse order so newest Work Orders appear first in dropdown while keeping all records searchable
   const workOrders = Array.from(groupMap.values()).reverse();
 
   return {
@@ -383,79 +337,6 @@ export function parseSheetMatrix(
   };
 }
 
-async function fetchLiveGoogleSheet(): Promise<SheetsSyncResult> {
-  const cfg = getSpreadsheetConfig();
-  const auth = new GoogleAuth({
-    credentials: {
-      client_email: cfg.clientEmail,
-      private_key: cfg.privateKey,
-    },
-    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-  });
-
-  const client = await auth.getClient();
-  const tokenResponse = await client.getAccessToken();
-  const accessToken = tokenResponse.token;
-  if (!accessToken) {
-    throw new Error("Failed to obtain Google OAuth access token from Service Account.");
-  }
-
-  const metaRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      cfg.spreadsheetId
-    )}?fields=sheets.properties`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    }
-  );
-
-  if (!metaRes.ok) {
-    const text = await metaRes.text();
-    throw new Error(
-      `Google Sheets metadata request failed (${metaRes.status}): ${text}`
-    );
-  }
-
-  const metaJson = (await metaRes.json()) as GoogleSheetMetadata;
-  const sheets = metaJson.sheets || [];
-  const targetGidNum = Number(cfg.gid);
-  const matchedSheet =
-    sheets.find((s) => s.properties?.sheetId === targetGidNum) || sheets[0];
-
-  if (!matchedSheet?.properties?.title) {
-    throw new Error("No readable worksheet found in the target Google Spreadsheet.");
-  }
-
-  const worksheetTitle = matchedSheet.properties.title;
-  const worksheetGid = String(matchedSheet.properties.sheetId ?? cfg.gid);
-
-  const valuesRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      cfg.spreadsheetId
-    )}/values/${encodeURIComponent(worksheetTitle)}?majorDimension=ROWS`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    }
-  );
-
-  if (!valuesRes.ok) {
-    const text = await valuesRes.text();
-    throw new Error(
-      `Google Sheets values request failed (${valuesRes.status}): ${text}`
-    );
-  }
-
-  const valuesJson = (await valuesRes.json()) as { values?: string[][] };
-  return parseSheetMatrix(valuesJson.values || [], {
-    source: "GOOGLE_SHEETS_LIVE",
-    spreadsheetId: cfg.spreadsheetId,
-    worksheetTitle,
-    worksheetGid,
-  });
-}
-
 export async function getWorkOrdersFromSheets(
   forceRefresh = false
 ): Promise<SheetsSyncResult> {
@@ -463,32 +344,43 @@ export async function getWorkOrdersFromSheets(
     return cachedSync.data;
   }
 
-  const cfg = getSpreadsheetConfig();
-  if (cfg.hasCredentials) {
+  if (isAppsScriptConfigured()) {
     try {
-      const liveData = await fetchLiveGoogleSheet();
-      cachedSync = { data: liveData, expiresAt: Date.now() + CACHE_TTL_MS };
-      return liveData;
+      const res = await callAppsScript<{
+        spreadsheetId: string;
+        worksheetTitle: string;
+        worksheetGid: string;
+        values: string[][];
+      }>("getWorkOrders");
+
+      const parsed = parseSheetMatrix(res.values || [], {
+        source: "GOOGLE_SHEETS_LIVE",
+        spreadsheetId: res.spreadsheetId || DEFAULT_SPREADSHEET_ID,
+        worksheetTitle: res.worksheetTitle || "Work Orders",
+        worksheetGid: res.worksheetGid || DEFAULT_SHEET_GID,
+      });
+      cachedSync = { data: parsed, expiresAt: Date.now() + CACHE_TTL_MS };
+      return parsed;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Unknown Google Sheets API error";
+      const msg = err instanceof Error ? err.message : "Apps Script error";
       if (process.env.ALLOW_OFFLINE_SHEET_SNAPSHOT !== "false") {
         const fallbackRows = parseCsvRows(OFFLINE_WORK_ORDER_CSV);
         const fallback = parseSheetMatrix(fallbackRows, {
           source: "OFFLINE_SNAPSHOT",
-          spreadsheetId: cfg.spreadsheetId,
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
           worksheetTitle: "Work Orders (Offline Snapshot Fallback)",
-          worksheetGid: cfg.gid,
+          worksheetGid: DEFAULT_SHEET_GID,
         });
         fallback.warnings.unshift(
-          `Live Google Sheets API failed (${msg}). Showing cached offline sheet snapshot.`
+          `Apps Script live sync failed (${msg}). Showing cached offline sheet snapshot.`
         );
         return fallback;
       }
       return {
         source: "ERROR",
-        spreadsheetId: cfg.spreadsheetId,
+        spreadsheetId: DEFAULT_SPREADSHEET_ID,
         worksheetTitle: "",
-        worksheetGid: cfg.gid,
+        worksheetGid: DEFAULT_SHEET_GID,
         detectedHeaders: {
           dateColumn: null,
           workOrderColumn: null,
@@ -512,12 +404,12 @@ export async function getWorkOrdersFromSheets(
     const snapshotRows = parseCsvRows(OFFLINE_WORK_ORDER_CSV);
     const snapshot = parseSheetMatrix(snapshotRows, {
       source: "OFFLINE_SNAPSHOT",
-      spreadsheetId: cfg.spreadsheetId,
+      spreadsheetId: DEFAULT_SPREADSHEET_ID,
       worksheetTitle: "Work Orders (Cached Snapshot)",
-      worksheetGid: cfg.gid,
+      worksheetGid: DEFAULT_SHEET_GID,
     });
     snapshot.warnings.unshift(
-      "Google Sheets Service Account credentials are not configured yet. Using the synced sheet snapshot; configure GOOGLE_SERVICE_ACCOUNT_EMAIL & GOOGLE_PRIVATE_KEY in Vercel to enable live refresh."
+      "APPS_SCRIPT_URL and APPS_SCRIPT_SECRET are not configured yet. Using the synced sheet snapshot; configure Apps Script in Vercel to enable live refresh."
     );
     cachedSync = { data: snapshot, expiresAt: Date.now() + CACHE_TTL_MS };
     return snapshot;
@@ -525,9 +417,9 @@ export async function getWorkOrdersFromSheets(
 
   return {
     source: "ERROR",
-    spreadsheetId: cfg.spreadsheetId,
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
     worksheetTitle: "",
-    worksheetGid: cfg.gid,
+    worksheetGid: DEFAULT_SHEET_GID,
     detectedHeaders: {
       dateColumn: null,
       workOrderColumn: null,
@@ -540,9 +432,7 @@ export async function getWorkOrdersFromSheets(
     totalPanels: 0,
     totalWorkOrders: 0,
     duplicateWorkOrders: [],
-    warnings: [
-      "Google Sheets Service Account credentials are not configured.",
-    ],
+    warnings: ["APPS_SCRIPT_URL and APPS_SCRIPT_SECRET are not configured."],
     fetchedAt: new Date().toISOString(),
     workOrders: [],
   };
