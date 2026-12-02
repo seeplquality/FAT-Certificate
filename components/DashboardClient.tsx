@@ -162,7 +162,7 @@ export default function DashboardClient({
             </h2>
             <p className="text-xs text-slate-200 mt-1 leading-relaxed">
               Pull Work Order details directly from the SEEPL Google Sheet,
-              verify test results, and generate the 3-page FAT PDF.
+              verify test results, and generate the 2-page FAT PDF.
             </p>
           </div>
           {userRole !== "VIEWER" ? (

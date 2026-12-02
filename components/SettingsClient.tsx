@@ -163,7 +163,7 @@ export default function SettingsClient({
           </h2>
           <p className="text-xs text-slate-500 mt-1">
             Upload transparent PNG or JPG signature and seal images. The active
-            Company Seal is automatically placed at the center bottom of Page 3
+            Company Seal is automatically placed at the center bottom of Page 2
             preserving transparency and proportions.
           </p>
         </div>

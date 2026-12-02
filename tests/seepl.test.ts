@@ -129,8 +129,8 @@ describe("Validation & Direct Operator Access", () => {
   });
 });
 
-describe("3-Page PDF Certificate Generator", () => {
-  it("generates a valid 3-page A4 PDF buffer with standard SEEPL content", async () => {
+describe("2-Page PDF Certificate Generator", () => {
+  it("generates a valid 2-page A4 PDF buffer with standard SEEPL content", async () => {
     const payload = createDefaultPayload();
     payload.workOrderNo = "SEEPL/137/26-27";
     payload.certificateDate = "2026-11-27";
@@ -155,7 +155,7 @@ describe("3-Page PDF Certificate Generator", () => {
     assert.ok(buffer.length > 15000);
     const pdfStr = buffer.toString("latin1");
     const pageMatches = pdfStr.match(/\/Type\s*\/Page\b/g) || [];
-    assert.equal(pageMatches.length, 3);
+    assert.equal(pageMatches.length, 2);
     assert.equal(payload.testedBy, "Mr. BALAJI.G");
     assert.equal(payload.witnessedBy, "Mr. PALANI.A");
     assert.equal(payload.testedBySignatureId, "default-tested-balaji");
@@ -278,7 +278,7 @@ describe("Database Persistence, Revisions & Embedded Signature/Seal PDF", () => 
     assert.equal(pdfWithAssets.subarray(0, 5).toString("ascii"), "%PDF-");
     const pageMatches =
       pdfWithAssets.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
-    assert.equal(pageMatches.length, 3);
+    assert.equal(pageMatches.length, 2);
 
     const docxWithDefaults = await generateFatDocxBuffer(createDefaultPayload(), {
       ...STANDARD_COMPANY_SETTINGS,

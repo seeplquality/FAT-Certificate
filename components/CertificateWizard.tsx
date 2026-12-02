@@ -97,13 +97,13 @@ export default function CertificateWizard({
   const [changeNote, setChangeNote] = useState<string>("");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [previewPage, setPreviewPage] = useState<1 | 2 | 3>(1);
+  const [previewPage, setPreviewPage] = useState<1 | 2>(1);
   const [showLivePreview, setShowLivePreview] = useState<boolean>(true);
   const [showRevisions, setShowRevisions] = useState<boolean>(false);
 
   const goToStep = (nextStep: 1 | 2 | 3) => {
     setStep(nextStep);
-    setPreviewPage(nextStep);
+    setPreviewPage(nextStep === 3 ? 2 : 1);
   };
 
   // Google Sheets & Excel upload state
@@ -660,7 +660,7 @@ export default function CertificateWizard({
           </span>
 
           <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
-            A4 strictly 3 Pages
+            A4 strictly 2 Pages
           </span>
 
           <div className="text-xs text-slate-600">
@@ -1928,7 +1928,7 @@ export default function CertificateWizard({
           )}
 
           {/* =================================================================
-              STEP 3 – ROUTINE TESTS, RESULTS & SIGNATURES (PAGE 3)
+              STEP 3 – ROUTINE TESTS, RESULTS & SIGNATURES (PAGE 2)
              ================================================================= */}
           {step === 3 && (
             <div className="space-y-6">
@@ -2359,7 +2359,7 @@ export default function CertificateWizard({
                 <div className="border border-slate-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/40">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                      Official SEEPL Company Seal (Center Bottom of Page 3)
+                      Official SEEPL Company Seal (Center Bottom of Page 2)
                     </label>
                     <p className="text-xs text-slate-500">
                       Administrators manage official company seals in{" "}
@@ -2539,27 +2539,26 @@ export default function CertificateWizard({
               </div>
               <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Strict 3 Page A4 Layout Guaranteed
+                Strict 2 Page A4 Layout Guaranteed
               </span>
             </div>
           </div>
         </div>
 
-        {/* STICKY LIVE 3-PAGE DOCUMENT PREVIEW + CLOUD TRACEABILITY CARD */}
+        {/* STICKY LIVE 2-PAGE DOCUMENT PREVIEW + CLOUD TRACEABILITY CARD */}
         {showLivePreview && (
           <div className="xl:sticky xl:top-20 space-y-4">
             <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
                   <Eye className="h-4 w-4 text-blue-600" />
-                  <span>Live 3-Page Document Preview</span>
+                  <span>Live 2-Page Document Preview</span>
                 </div>
                 <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-[11px] font-semibold">
                   {(
                     [
-                      { p: 1 as const, label: "Page 1 (Info)" },
-                      { p: 2 as const, label: "Page 2 (Checks)" },
-                      { p: 3 as const, label: "Page 3 (Routine)" },
+                      { p: 1 as const, label: "Page 1 (Info & Checks)" },
+                      { p: 2 as const, label: "Page 2 (Routine & Sign)" },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -2598,7 +2597,7 @@ export default function CertificateWizard({
                   <strong>Excel / Sheet Sync:</strong> Auto-fills Panel, Client, Project &amp; Quantity from your master Work Order spreadsheet.
                 </li>
                 <li>
-                  <strong>Strict 3-Page A4 PDF:</strong> Exact SEEPL layout, borders, routine test tables, signatures &amp; center-bottom company seal.
+                  <strong>Strict 2-Page A4 PDF:</strong> Exact SEEPL layout, borders, routine test tables, signatures &amp; center-bottom company seal.
                 </li>
                 <li>
                   <strong>Google Sheets &amp; Drive:</strong> Finalized certificates log to Google Sheets with PDFs archived directly to Google Drive.

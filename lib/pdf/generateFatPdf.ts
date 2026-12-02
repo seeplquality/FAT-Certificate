@@ -12,25 +12,26 @@ import {
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 
-const FRAME_LEFT = 28;
-const FRAME_TOP = 24;
-const FRAME_WIDTH = A4_WIDTH - FRAME_LEFT * 2; // 539.28
-const FRAME_HEIGHT = A4_HEIGHT - FRAME_TOP * 2; // 793.89
+const FRAME_LEFT = 24;
+const FRAME_TOP = 18;
+const FRAME_WIDTH = A4_WIDTH - FRAME_LEFT * 2; // 547.28
+const FRAME_HEIGHT = A4_HEIGHT - FRAME_TOP * 2; // 805.89
 
-const CONTENT_LEFT = 40;
-const CONTENT_WIDTH = A4_WIDTH - CONTENT_LEFT * 2; // 515.28
-const HEADER_TOP = 34;
-const HEADER_HEIGHT = 54;
-const BODY_TOP = 98;
-const FOOTER_TOP = 774;
-const BODY_BOTTOM = 762;
-const AVAILABLE_BODY_HEIGHT = BODY_BOTTOM - BODY_TOP; // 664
+const CONTENT_LEFT = 34;
+const CONTENT_WIDTH = A4_WIDTH - CONTENT_LEFT * 2; // 527.28
+const HEADER_TOP = 24;
+const HEADER_HEIGHT = 48;
+const BODY_TOP = 76;
+const FOOTER_TOP = 792;
+const BODY_BOTTOM = 786;
+const AVAILABLE_BODY_HEIGHT = BODY_BOTTOM - BODY_TOP; // 710 pt
 
-// Unified column grid percentages so Header & Content vertical dividers align across all 3 pages
-const COL_22 = Number((CONTENT_WIDTH * 0.22).toFixed(2)); // 113.36
-const COL_28 = Number(((CONTENT_WIDTH - COL_22 * 2) / 2).toFixed(2)); // 144.28
-const COL_48 = Number((CONTENT_WIDTH * 0.48).toFixed(2)); // 247.33
-const COL_30 = Number((CONTENT_WIDTH - COL_22 - COL_48).toFixed(2)); // 154.59
+// Unified 25% | 50% | 25% column grid so Header & all Content tables share exact vertical borders
+const COL_25 = CONTENT_WIDTH * 0.25; // 131.82
+const COL_50 = CONTENT_WIDTH * 0.5; // 263.64
+const COL_75 = CONTENT_WIDTH * 0.75; // 395.46
+const RT_COL1 = CONTENT_WIDTH * 0.11; // 58.00
+const RT_COL2 = COL_25 - RT_COL1; // 73.82 (RT_COL1 + RT_COL2 === COL_25)
 
 function resolveFontPath(fileName: string): string {
   const bundled = path.join(process.cwd(), "assets", "fonts", fileName);
@@ -69,8 +70,8 @@ function drawBoxText(
   } = {}
 ) {
   const font = opts.font || "Body";
-  const fontSize = opts.fontSize || 9;
-  const padX = opts.padX ?? 6;
+  const fontSize = opts.fontSize || 8.5;
+  const padX = opts.padX ?? 5;
   const align = opts.align || "left";
   const textWidth = Math.max(10, w - padX * 2);
 
@@ -82,7 +83,7 @@ function drawBoxText(
   const textY =
     opts.padY !== undefined
       ? y + opts.padY
-      : y + Math.max(4, (h - measuredHeight) / 2);
+      : y + Math.max(2, (h - measuredHeight) / 2);
 
   doc.text(text || "", x + padX, textY, {
     width: textWidth,
@@ -99,7 +100,7 @@ function drawPageChrome(
 ) {
   const repDate = formatDisplayDate(payload.certificateDate);
 
-  // Outer frame
+  // Outer black page frame
   doc
     .save()
     .lineWidth(0.9)
@@ -108,28 +109,24 @@ function drawPageChrome(
     .stroke()
     .restore();
 
-  // Header table (3 columns matching 22% | 48% | 30% grid)
-  const col1W = COL_22;
-  const col2W = COL_48;
-  const col3W = COL_30;
-
+  // Header table (exact 25% | 50% | 25% vertical dividers)
   doc
     .save()
     .lineWidth(0.75)
     .strokeColor("#000000")
     .rect(CONTENT_LEFT, HEADER_TOP, CONTENT_WIDTH, HEADER_HEIGHT)
-    .moveTo(CONTENT_LEFT + col1W, HEADER_TOP)
-    .lineTo(CONTENT_LEFT + col1W, HEADER_TOP + HEADER_HEIGHT)
-    .moveTo(CONTENT_LEFT + col1W + col2W, HEADER_TOP)
-    .lineTo(CONTENT_LEFT + col1W + col2W, HEADER_TOP + HEADER_HEIGHT)
+    .moveTo(CONTENT_LEFT + COL_25, HEADER_TOP)
+    .lineTo(CONTENT_LEFT + COL_25, HEADER_TOP + HEADER_HEIGHT)
+    .moveTo(CONTENT_LEFT + COL_75, HEADER_TOP)
+    .lineTo(CONTENT_LEFT + COL_75, HEADER_TOP + HEADER_HEIGHT)
     .stroke()
     .restore();
 
-  // Col 1: Logo
+  // Col 1 (25%): Logo centered
   if (logoBuffer) {
     try {
-      doc.image(logoBuffer, CONTENT_LEFT + (col1W - 56) / 2, HEADER_TOP + 4, {
-        fit: [56, 46],
+      doc.image(logoBuffer, CONTENT_LEFT + (COL_25 - 48) / 2, HEADER_TOP + 4, {
+        fit: [48, 40],
         align: "center",
         valign: "center",
       });
@@ -138,71 +135,70 @@ function drawPageChrome(
     }
   }
 
-  // Col 2: Title
+  // Col 2 (50%): Title
   drawBoxText(
     doc,
     "FACTORY ACCEPTANCE TEST\nCERTIFICATE",
-    CONTENT_LEFT + col1W,
+    CONTENT_LEFT + COL_25,
     HEADER_TOP,
-    col2W,
+    COL_50,
     HEADER_HEIGHT,
     {
       font: "BodyBold",
-      fontSize: 13.5,
+      fontSize: 12.5,
       align: "center",
     }
   );
 
-  // Col 3: DOC NO, REP.DATE, REP.NO
-  const metaX = CONTENT_LEFT + col1W + col2W + 6;
-  const metaW = col3W - 10;
-  doc.font("BodyBold").fontSize(7.8).fillColor("#111111");
-  doc.text("DOC NO:", metaX, HEADER_TOP + 5, { width: metaW, lineBreak: false });
-  doc.text(payload.docNo, metaX, HEADER_TOP + 16, {
+  // Col 3 (25%): DOC NO, REP.DATE, REP.NO
+  const metaX = CONTENT_LEFT + COL_75 + 5;
+  const metaW = COL_25 - 9;
+  doc.font("BodyBold").fontSize(7.3).fillColor("#111111");
+  doc.text("DOC NO:", metaX, HEADER_TOP + 4, { width: metaW, lineBreak: false });
+  doc.text(payload.docNo, metaX, HEADER_TOP + 14.5, {
     width: metaW,
     lineBreak: false,
   });
-  doc.text(`REP.DATE : ${repDate}`, metaX, HEADER_TOP + 28, {
+  doc.text(`REP.DATE : ${repDate}`, metaX, HEADER_TOP + 25, {
     width: metaW,
     lineBreak: false,
   });
 
-  // Scale REP.NO cleanly if work order string is long
   const repNoText = `REP.NO:${payload.repNo}`;
-  let repFontSize = 7.8;
+  let repFontSize = 7.3;
   doc.font("BodyBold").fontSize(repFontSize);
-  while (doc.widthOfString(repNoText) > metaW && repFontSize > 5.8) {
+  while (doc.widthOfString(repNoText) > metaW && repFontSize > 5.4) {
     repFontSize -= 0.3;
     doc.fontSize(repFontSize);
   }
-  doc.text(repNoText, metaX, HEADER_TOP + 40, {
+  doc.text(repNoText, metaX, HEADER_TOP + 35.5, {
     width: metaW,
     lineBreak: false,
   });
 
   // Footer
-  const footerX = CONTENT_LEFT + 8;
+  const footerX = CONTENT_LEFT + 2;
   doc
     .font("BodyBold")
-    .fontSize(7.1)
+    .fontSize(6.8)
     .fillColor("#111111")
     .text(settings.footerLine1, footerX, FOOTER_TOP, {
-      width: CONTENT_WIDTH - 16,
+      width: CONTENT_WIDTH - 4,
       lineBreak: false,
     });
 
   const line2Prefix = `${settings.footerLine2} Email ID: `;
-  doc.font("BodyBold").fontSize(7.1).fillColor("#111111");
+  doc.font("BodyBold").fontSize(6.8).fillColor("#111111");
   const prefixWidth = doc.widthOfString(line2Prefix);
-  doc.text(line2Prefix, footerX, FOOTER_TOP + 12, {
+  doc.text(line2Prefix, footerX, FOOTER_TOP + 10.5, {
     width: prefixWidth + 4,
   });
-  const emailWidth = doc.font("BodyBold").fontSize(7.1).widthOfString(settings.footerEmail);
+  const emailWidth = doc.font("BodyBold").fontSize(6.8).widthOfString(settings.footerEmail);
   doc
     .font("BodyBold")
-    .fontSize(7.1)
+    .fontSize(6.8)
     .fillColor("#0b4db8")
-    .text(settings.footerEmail, footerX + prefixWidth, FOOTER_TOP + 12, {
+    .text(settings.footerEmail, footerX + prefixWidth, FOOTER_TOP + 10.5, {
       width: emailWidth + 6,
       underline: true,
     });
@@ -212,14 +208,14 @@ function measureRowHeight(
   doc: PDFKit.PDFDocument,
   cells: Array<{ text: string; width: number; font?: "Body" | "BodyBold"; fontSize?: number; padX?: number }>,
   minHeight: number,
-  padY = 6
+  padY = 2.5
 ): number {
   let maxTextH = 0;
-  for (const cell of cells) {
-    const padX = cell.padX ?? 6;
-    doc.font(cell.font || "Body").fontSize(cell.fontSize || 8.8);
-    const h = doc.heightOfString(cell.text || " ", {
-      width: Math.max(12, cell.width - padX * 2),
+  for (const c of cells) {
+    const padX = c.padX ?? 5;
+    doc.font(c.font || "Body").fontSize(c.fontSize || 7.6);
+    const h = doc.heightOfString(c.text || " ", {
+      width: Math.max(12, c.width - padX * 2),
     });
     if (h > maxTextH) maxTextH = h;
   }
@@ -247,7 +243,7 @@ function measureAlignedColonMetrics(
   items: Array<[string, string]>,
   cellX: number,
   cellW: number,
-  fontSize = 8.6,
+  fontSize = 7.6,
   gapBefore = 5,
   gapAfter = 7
 ) {
@@ -272,11 +268,11 @@ function drawAlignedColonLine(
   metrics: { startX: number; colonX: number; valX: number; maxValW: number },
   y: number,
   h: number,
-  fontSize = 8.6
+  fontSize = 7.6
 ) {
   doc.font("Body").fontSize(fontSize).fillColor("#111111");
   const textH = doc.currentLineHeight();
-  const textY = y + Math.max(2, (h - textH) / 2);
+  const textY = y + Math.max(1.5, (h - textH) / 2);
   doc.text(label, metrics.startX, textY, { lineBreak: false });
   doc.text(":", metrics.colonX, textY, { lineBreak: false });
   doc.text(value || "—", metrics.valX, textY, {
@@ -321,23 +317,14 @@ export async function generateFatPdfBuffer(
     doc.on("error", reject);
   });
 
-  const ensurePageSpace = (cursorY: number, neededHeight: number): number => {
-    if (cursorY + neededHeight > BODY_BOTTOM) {
-      doc.addPage({ size: "A4", margin: 0 });
-      drawPageChrome(doc, payload, settings, logoBuffer);
-      return BODY_TOP;
-    }
-    return cursorY;
-  };
-
   // =========================================================================
-  // PAGE 1 – FACTORY ACCEPTANCE TEST CERTIFICATE
+  // PAGE 1 – GENERAL INFO, TECHNICAL DETAILS, TEST DETAIL & CHECKS (25% | 50% | 25%)
   // =========================================================================
   drawPageChrome(doc, payload, settings, logoBuffer);
 
-  const genColWidths = [COL_22, COL_28, COL_22, COL_28];
+  const genColWidths = [COL_25, COL_25, COL_25, COL_25];
   const generalRows: Array<[string, string, string, string]> = [
-    ["PANEL\nDESCRIPTION", payload.panelDescription, "QUANTITY", payload.quantity],
+    ["PANEL DESCRIPTION", payload.panelDescription, "QUANTITY", payload.quantity],
     ["CLIENT", payload.client, "PROJECT", payload.project],
     [
       "MANUFACTURER",
@@ -352,16 +339,17 @@ export async function generateFatPdfBuffer(
     measureRowHeight(
       doc,
       [
-        { text: l1, width: genColWidths[0], font: "BodyBold", fontSize: 8.4 },
-        { text: v1, width: genColWidths[1], font: "Body", fontSize: 8.7 },
-        { text: l2, width: genColWidths[2], font: "BodyBold", fontSize: 8.4 },
-        { text: v2, width: genColWidths[3], font: "Body", fontSize: 8.7 },
+        { text: l1, width: genColWidths[0], font: "BodyBold", fontSize: 7.4 },
+        { text: v1, width: genColWidths[1], font: "Body", fontSize: 7.6 },
+        { text: l2, width: genColWidths[2], font: "BodyBold", fontSize: 7.4 },
+        { text: v2, width: genColWidths[3], font: "Body", fontSize: 7.6 },
       ],
-      27
+      18,
+      2.2
     )
   );
 
-  const techColWidths = [COL_22, COL_28, COL_22, COL_28];
+  const techColWidths = [COL_25, COL_25, COL_25, COL_25];
   const technicalRows: Array<[string, string, string, string]> = [
     ["Panel Standard", payload.panelStandard, payload.incomerLabel, payload.incomerDescription],
     ["Panel Type", payload.panelType, "Cable Entry", payload.cableEntry],
@@ -378,139 +366,23 @@ export async function generateFatPdfBuffer(
     measureRowHeight(
       doc,
       [
-        { text: l1, width: techColWidths[0], font: "Body", fontSize: 8.6 },
-        { text: v1, width: techColWidths[1], font: "Body", fontSize: 8.6 },
-        { text: l2, width: techColWidths[2], font: "Body", fontSize: 8.6 },
-        { text: v2, width: techColWidths[3], font: "Body", fontSize: 8.6 },
+        { text: l1, width: techColWidths[0], font: "Body", fontSize: 7.5 },
+        { text: v1, width: techColWidths[1], font: "Body", fontSize: 7.5 },
+        { text: l2, width: techColWidths[2], font: "Body", fontSize: 7.5 },
+        { text: v2, width: techColWidths[3], font: "Body", fontSize: 7.5 },
       ],
-      23
+      15.5,
+      2
     )
   );
 
-  const testColWidths = [COL_22, CONTENT_WIDTH - COL_22];
-  const testHeaderH = 22;
-  const testRowH = 22;
-  const page1BodyH =
-    generalRowHeights.reduce((a, b) => a + b, 0) +
-    6 +
-    14 +
-    technicalRowHeights.reduce((a, b) => a + b, 0) +
-    6 +
-    testHeaderH +
-    payload.testDetails.length * testRowH;
+  const testColWidths = [COL_25, CONTENT_WIDTH - COL_25];
+  const testHeaderH = 16;
+  const testRowH = 15;
 
-  let y = BODY_TOP + Math.max(0, (AVAILABLE_BODY_HEIGHT - page1BodyH) / 2);
-
-  generalRows.forEach(([l1, v1, l2, v2], idx) => {
-    const rowH = generalRowHeights[idx];
-    y = ensurePageSpace(y, rowH);
-    drawGridRow(doc, CONTENT_LEFT, y, genColWidths, rowH);
-    drawBoxText(doc, l1, CONTENT_LEFT, y, genColWidths[0], rowH, {
-      font: "BodyBold",
-      fontSize: 8.4,
-    });
-    drawBoxText(doc, v1, CONTENT_LEFT + genColWidths[0], y, genColWidths[1], rowH, {
-      font: "Body",
-      fontSize: 8.7,
-    });
-    drawBoxText(
-      doc,
-      l2,
-      CONTENT_LEFT + genColWidths[0] + genColWidths[1],
-      y,
-      genColWidths[2],
-      rowH,
-      {
-        font: "BodyBold",
-        fontSize: 8.4,
-      }
-    );
-    drawBoxText(
-      doc,
-      v2,
-      CONTENT_LEFT + genColWidths[0] + genColWidths[1] + genColWidths[2],
-      y,
-      genColWidths[3],
-      rowH,
-      {
-        font: "Body",
-        fontSize: 8.7,
-      }
-    );
-    y += rowH;
-  });
-
-  y += 6;
-  y = ensurePageSpace(y, 14);
-  doc
-    .font("BodyBold")
-    .fontSize(9.5)
-    .fillColor("#111111")
-    .text("TECHNICAL DETAILS:", CONTENT_LEFT, y);
-  y += 14;
-
-  technicalRows.forEach(([l1, v1, l2, v2], idx) => {
-    const rowH = technicalRowHeights[idx];
-    y = ensurePageSpace(y, rowH);
-    drawGridRow(doc, CONTENT_LEFT, y, techColWidths, rowH);
-    drawBoxText(doc, l1, CONTENT_LEFT, y, techColWidths[0], rowH, { fontSize: 8.6 });
-    drawBoxText(doc, v1, CONTENT_LEFT + techColWidths[0], y, techColWidths[1], rowH, { fontSize: 8.6 });
-    drawBoxText(
-      doc,
-      l2,
-      CONTENT_LEFT + techColWidths[0] + techColWidths[1],
-      y,
-      techColWidths[2],
-      rowH,
-      { fontSize: 8.6 }
-    );
-    drawBoxText(
-      doc,
-      v2,
-      CONTENT_LEFT + techColWidths[0] + techColWidths[1] + techColWidths[2],
-      y,
-      techColWidths[3],
-      rowH,
-      { fontSize: 8.6 }
-    );
-    y += rowH;
-  });
-
-  y += 6;
-  // Test Detail Table
-  y = ensurePageSpace(y, testHeaderH);
-  drawGridRow(doc, CONTENT_LEFT, y, [CONTENT_WIDTH], testHeaderH);
-  drawBoxText(doc, "TEST DETAIL", CONTENT_LEFT, y, CONTENT_WIDTH, testHeaderH, {
-    font: "BodyBold",
-    fontSize: 9.2,
-  });
-  y += testHeaderH;
-
-  payload.testDetails.forEach((item, idx) => {
-    y = ensurePageSpace(y, testRowH);
-    drawGridRow(doc, CONTENT_LEFT, y, testColWidths, testRowH);
-    drawBoxText(doc, String(idx + 1), CONTENT_LEFT, y, testColWidths[0], testRowH, {
-      fontSize: 8.5,
-      align: "center",
-    });
-    drawBoxText(doc, item, CONTENT_LEFT + testColWidths[0], y, testColWidths[1], testRowH, {
-      fontSize: 9,
-    });
-    y += testRowH;
-  });
-
-  // =========================================================================
-  // PAGE 2 – GENERAL AND FUNCTIONAL CHECKS
-  // =========================================================================
-  doc.addPage({ size: "A4", margin: 0 });
-  drawPageChrome(doc, payload, settings, logoBuffer);
-
-  const checkColW1 = Number((CONTENT_WIDTH * 0.35).toFixed(2));
-  const checkColW2 = Number((CONTENT_WIDTH * 0.43).toFixed(2));
-  const checkColW3 = Number((CONTENT_WIDTH - checkColW1 - checkColW2).toFixed(2));
-  const checkColWidths = [checkColW1, checkColW2, checkColW3];
-  const checkHeaderH = 26;
-  const subRowH = 20;
+  const checkColWidths = [COL_25, COL_50, COL_25];
+  const checkHeaderH = 17;
+  const subRowH = 14.5;
   const dimTotalH = subRowH * 3;
 
   const standardChecks: Array<[string, string, string]> = [
@@ -534,95 +406,137 @@ export async function generateFatPdfBuffer(
     measureRowHeight(
       doc,
       [
-        { text: desc, width: checkColWidths[0], fontSize: 8.8 },
-        { text: obs, width: checkColWidths[1], fontSize: 8.8 },
-        { text: rem, width: checkColWidths[2], fontSize: 8.8 },
+        { text: desc, width: checkColWidths[0], fontSize: 7.5 },
+        { text: obs, width: checkColWidths[1], fontSize: 7.5 },
+        { text: rem, width: checkColWidths[2], fontSize: 7.5 },
       ],
-      28
+      16,
+      2
     )
   );
-  const busbarH = 60;
-  const page2BodyH =
-    18 +
+  const busbarH = 44;
+
+  const page1BodyH =
+    generalRowHeights.reduce((a, b) => a + b, 0) +
+    4 +
+    12 +
+    technicalRowHeights.reduce((a, b) => a + b, 0) +
+    4 +
+    testHeaderH +
+    payload.testDetails.length * testRowH +
+    5 +
+    13 +
     checkHeaderH +
     dimTotalH +
     standardCheckHeights.reduce((a, b) => a + b, 0) +
     busbarH;
 
-  y = BODY_TOP + Math.max(0, (AVAILABLE_BODY_HEIGHT - page2BodyH) / 2);
+  let y = BODY_TOP + Math.max(0, (AVAILABLE_BODY_HEIGHT - page1BodyH) / 2);
 
+  // General Info Table
+  generalRows.forEach(([l1, v1, l2, v2], idx) => {
+    const rowH = generalRowHeights[idx];
+    drawGridRow(doc, CONTENT_LEFT, y, genColWidths, rowH);
+    drawBoxText(doc, l1, CONTENT_LEFT, y, genColWidths[0], rowH, {
+      font: "BodyBold",
+      fontSize: 7.4,
+    });
+    drawBoxText(doc, v1, CONTENT_LEFT + COL_25, y, genColWidths[1], rowH, {
+      font: "Body",
+      fontSize: 7.6,
+    });
+    drawBoxText(doc, l2, CONTENT_LEFT + COL_50, y, genColWidths[2], rowH, {
+      font: "BodyBold",
+      fontSize: 7.4,
+    });
+    drawBoxText(doc, v2, CONTENT_LEFT + COL_75, y, genColWidths[3], rowH, {
+      font: "Body",
+      fontSize: 7.6,
+    });
+    y += rowH;
+  });
+
+  // Technical Details
+  y += 4;
   doc
     .font("BodyBold")
-    .fontSize(10.2)
+    .fontSize(8.2)
+    .fillColor("#111111")
+    .text("TECHNICAL DETAILS:", CONTENT_LEFT, y, { lineBreak: false });
+  y += 12;
+
+  technicalRows.forEach(([l1, v1, l2, v2], idx) => {
+    const rowH = technicalRowHeights[idx];
+    drawGridRow(doc, CONTENT_LEFT, y, techColWidths, rowH);
+    drawBoxText(doc, l1, CONTENT_LEFT, y, techColWidths[0], rowH, { fontSize: 7.5 });
+    drawBoxText(doc, v1, CONTENT_LEFT + COL_25, y, techColWidths[1], rowH, { fontSize: 7.5 });
+    drawBoxText(doc, l2, CONTENT_LEFT + COL_50, y, techColWidths[2], rowH, { fontSize: 7.5 });
+    drawBoxText(doc, v2, CONTENT_LEFT + COL_75, y, techColWidths[3], rowH, { fontSize: 7.5 });
+    y += rowH;
+  });
+
+  // Test Detail Table
+  y += 4;
+  drawGridRow(doc, CONTENT_LEFT, y, [CONTENT_WIDTH], testHeaderH);
+  drawBoxText(doc, "TEST DETAIL", CONTENT_LEFT, y, CONTENT_WIDTH, testHeaderH, {
+    font: "BodyBold",
+    fontSize: 8.2,
+  });
+  y += testHeaderH;
+
+  payload.testDetails.forEach((item, idx) => {
+    drawGridRow(doc, CONTENT_LEFT, y, testColWidths, testRowH);
+    drawBoxText(doc, String(idx + 1), CONTENT_LEFT, y, testColWidths[0], testRowH, {
+      fontSize: 7.5,
+      align: "center",
+    });
+    drawBoxText(doc, item, CONTENT_LEFT + COL_25, y, testColWidths[1], testRowH, {
+      fontSize: 7.6,
+    });
+    y += testRowH;
+  });
+
+  // 1. General and Functional Checks Table (right on Page 1 matching Header 25% | 50% | 25%)
+  y += 5;
+  doc
+    .font("BodyBold")
+    .fontSize(8.5)
     .fillColor("#111111")
     .text("1.  GENERAL AND FUNCTIONAL CHECKS", CONTENT_LEFT, y, {
       underline: true,
     });
-  y += 18;
+  y += 13;
 
   drawGridRow(doc, CONTENT_LEFT, y, checkColWidths, checkHeaderH);
   drawBoxText(doc, "Description", CONTENT_LEFT, y, checkColWidths[0], checkHeaderH, {
     font: "BodyBold",
-    fontSize: 9.2,
+    fontSize: 8,
     align: "center",
   });
-  drawBoxText(
-    doc,
-    "Observation",
-    CONTENT_LEFT + checkColWidths[0],
-    y,
-    checkColWidths[1],
-    checkHeaderH,
-    {
-      font: "BodyBold",
-      fontSize: 9.2,
-      align: "center",
-    }
-  );
-  drawBoxText(
-    doc,
-    "Remarks",
-    CONTENT_LEFT + checkColWidths[0] + checkColWidths[1],
-    y,
-    checkColWidths[2],
-    checkHeaderH,
-    {
-      font: "BodyBold",
-      fontSize: 9.2,
-      align: "center",
-    }
-  );
+  drawBoxText(doc, "Observation", CONTENT_LEFT + COL_25, y, checkColWidths[1], checkHeaderH, {
+    font: "BodyBold",
+    fontSize: 8,
+    align: "center",
+  });
+  drawBoxText(doc, "Remarks", CONTENT_LEFT + COL_75, y, checkColWidths[2], checkHeaderH, {
+    font: "BodyBold",
+    fontSize: 8,
+    align: "center",
+  });
   y += checkHeaderH;
 
-  // Row 1: Dimension of Panel as per GA drawing (3 sub-rows in Observation)
+  // Dimension row (3 sub-rows in Observation)
   doc.save().lineWidth(0.65).strokeColor("#000000");
-  doc.rect(CONTENT_LEFT, y, checkColWidths[0], dimTotalH).stroke();
-  doc.rect(CONTENT_LEFT + checkColWidths[0], y, checkColWidths[1], subRowH).stroke();
-  doc
-    .rect(CONTENT_LEFT + checkColWidths[0], y + subRowH, checkColWidths[1], subRowH)
-    .stroke();
-  doc
-    .rect(CONTENT_LEFT + checkColWidths[0], y + subRowH * 2, checkColWidths[1], subRowH)
-    .stroke();
-  doc
-    .rect(
-      CONTENT_LEFT + checkColWidths[0] + checkColWidths[1],
-      y,
-      checkColWidths[2],
-      dimTotalH
-    )
-    .stroke();
+  doc.rect(CONTENT_LEFT, y, COL_25, dimTotalH).stroke();
+  doc.rect(CONTENT_LEFT + COL_25, y, COL_50, subRowH).stroke();
+  doc.rect(CONTENT_LEFT + COL_25, y + subRowH, COL_50, subRowH).stroke();
+  doc.rect(CONTENT_LEFT + COL_25, y + subRowH * 2, COL_50, subRowH).stroke();
+  doc.rect(CONTENT_LEFT + COL_75, y, COL_25, dimTotalH).stroke();
   doc.restore();
 
-  drawBoxText(
-    doc,
-    "Dimension of Panel as per GA drawing",
-    CONTENT_LEFT,
-    y,
-    checkColWidths[0],
-    dimTotalH,
-    { fontSize: 8.8 }
-  );
+  drawBoxText(doc, "Dimension of Panel as per GA drawing", CONTENT_LEFT, y, COL_25, dimTotalH, {
+    fontSize: 7.5,
+  });
 
   const dimPairs: Array<[string, string]> = [
     ["Height with base", payload.checks.dimensionHeightWithBase],
@@ -632,64 +546,41 @@ export async function generateFatPdfBuffer(
   const dimMetrics = measureAlignedColonMetrics(
     doc,
     dimPairs,
-    CONTENT_LEFT + checkColWidths[0],
-    checkColWidths[1],
-    8.6,
+    CONTENT_LEFT + COL_25,
+    COL_50,
+    7.6,
     5,
     7
   );
   dimPairs.forEach(([lbl, val], idx) => {
-    drawAlignedColonLine(
-      doc,
-      lbl,
-      val,
-      dimMetrics,
-      y + subRowH * idx,
-      subRowH,
-      8.6
-    );
+    drawAlignedColonLine(doc, lbl, val, dimMetrics, y + subRowH * idx, subRowH, 7.6);
   });
 
-  drawBoxText(
-    doc,
-    payload.checks.dimensionRemarks,
-    CONTENT_LEFT + checkColWidths[0] + checkColWidths[1],
-    y,
-    checkColWidths[2],
-    dimTotalH,
-    { fontSize: 8.8, align: "center" }
-  );
+  drawBoxText(doc, payload.checks.dimensionRemarks, CONTENT_LEFT + COL_75, y, COL_25, dimTotalH, {
+    fontSize: 7.6,
+    align: "center",
+  });
   y += dimTotalH;
 
   standardChecks.forEach(([desc, obs, rem], idx) => {
     const rowH = standardCheckHeights[idx];
-    y = ensurePageSpace(y, rowH);
     drawGridRow(doc, CONTENT_LEFT, y, checkColWidths, rowH);
-    drawBoxText(doc, desc, CONTENT_LEFT, y, checkColWidths[0], rowH, { fontSize: 8.8 });
-    drawBoxText(doc, obs, CONTENT_LEFT + checkColWidths[0], y, checkColWidths[1], rowH, {
-      fontSize: 8.8,
+    drawBoxText(doc, desc, CONTENT_LEFT, y, checkColWidths[0], rowH, { fontSize: 7.5 });
+    drawBoxText(doc, obs, CONTENT_LEFT + COL_25, y, checkColWidths[1], rowH, {
+      fontSize: 7.5,
       align: "center",
     });
-    drawBoxText(
-      doc,
-      rem,
-      CONTENT_LEFT + checkColWidths[0] + checkColWidths[1],
-      y,
-      checkColWidths[2],
-      rowH,
-      {
-        fontSize: 8.8,
-        align: "center",
-      }
-    );
+    drawBoxText(doc, rem, CONTENT_LEFT + COL_75, y, checkColWidths[2], rowH, {
+      fontSize: 7.5,
+      align: "center",
+    });
     y += rowH;
   });
 
-  // Row 12: MAIN BUSBAR DETAILS — center-aligned block with even spacing after ':'
-  y = ensurePageSpace(y, busbarH);
+  // Main Busbar Details
   drawGridRow(doc, CONTENT_LEFT, y, checkColWidths, busbarH);
   drawBoxText(doc, "MAIN BUSBAR DETAILS", CONTENT_LEFT, y, checkColWidths[0], busbarH, {
-    fontSize: 8.8,
+    fontSize: 7.5,
   });
 
   const busbarPairs: Array<[string, string]> = [
@@ -700,67 +591,53 @@ export async function generateFatPdfBuffer(
   const busbarMetrics = measureAlignedColonMetrics(
     doc,
     busbarPairs,
-    CONTENT_LEFT + checkColWidths[0],
-    checkColWidths[1],
-    8.6,
+    CONTENT_LEFT + COL_25,
+    COL_50,
+    7.6,
     5,
     7
   );
-  const busbarLineH = 16;
-  const busbarBlockStartY = y + (busbarH - busbarLineH * 3) / 2;
+  const busbarLineH = 12.5;
+  const busbarStartY = y + (busbarH - busbarLineH * 3) / 2;
   busbarPairs.forEach(([lbl, val], idx) => {
     drawAlignedColonLine(
       doc,
       lbl,
       val,
       busbarMetrics,
-      busbarBlockStartY + busbarLineH * idx,
+      busbarStartY + busbarLineH * idx,
       busbarLineH,
-      8.6
+      7.6
     );
   });
-
-  drawBoxText(
-    doc,
-    payload.checks.busbarRemarks,
-    CONTENT_LEFT + checkColWidths[0] + checkColWidths[1],
-    y,
-    checkColWidths[2],
-    busbarH,
-    {
-      fontSize: 8.8,
-      align: "center",
-    }
-  );
+  drawBoxText(doc, payload.checks.busbarRemarks, CONTENT_LEFT + COL_75, y, checkColWidths[2], busbarH, {
+    fontSize: 7.6,
+    align: "center",
+  });
 
   // =========================================================================
-  // PAGE 3 – ROUTINE TESTS, HIGH VOLTAGE TEST, REMARKS & SIGNATURES
+  // PAGE 2 – ROUTINE TESTS, HIGH VOLTAGE TEST, REMARKS, SIGNATURES & SEAL
   // =========================================================================
   doc.addPage({ size: "A4", margin: 0 });
   drawPageChrome(doc, payload, settings, logoBuffer);
 
-  // Routine Tests side-by-side 6-column table (50% | 50% matching Page 1)
-  const rtHalfW = CONTENT_WIDTH / 2; // 257.64
-  const rtCol1 = Number((CONTENT_WIDTH * 0.12).toFixed(2));
-  const rtCol2 = Number((CONTENT_WIDTH * 0.2).toFixed(2));
-  const rtCol3 = Number((rtHalfW - rtCol1 - rtCol2).toFixed(2));
-  const rtCols = [rtCol1, rtCol2, rtCol3, rtCol1, rtCol2, rtCol3];
+  // Routine Tests side-by-side 6-column table: dividers at 25%, 50%, 75%
   const rtRowH = 21;
-  const rtTotalH = rtRowH * (ROUTINE_TEST_PHASES.length + 1); // 11 * 21 = 231
+  const rtTotalH = rtRowH * (ROUTINE_TEST_PHASES.length + 1); // 231
 
   doc.font("Body").fontSize(9.2);
   const hvDescH = doc.heightOfString(payload.hvTestDescription, {
     width: CONTENT_WIDTH,
   });
 
-  const remCols = [COL_22, COL_48, COL_30];
+  const remCols = [COL_25, COL_50, COL_25];
   const remHeaderH = 24;
-  const sigRowH = 42;
+  const sigRowH = 44;
   const dateRowH = 24;
   const sealBoxH = sealAsset ? 84 : 0;
-  const sealGap = sealAsset ? 12 : 0;
+  const sealGap = sealAsset ? 14 : 0;
 
-  const page3BodyH =
+  const page2BodyH =
     18 +
     rtTotalH +
     10 +
@@ -776,7 +653,7 @@ export async function generateFatPdfBuffer(
     sealGap +
     sealBoxH;
 
-  y = BODY_TOP + Math.max(0, (AVAILABLE_BODY_HEIGHT - page3BodyH) / 2);
+  y = BODY_TOP + Math.max(0, (AVAILABLE_BODY_HEIGHT - page2BodyH) / 2);
 
   doc
     .font("BodyBold")
@@ -785,121 +662,84 @@ export async function generateFatPdfBuffer(
     .text("2.  ROUTINE TESTS;", CONTENT_LEFT, y, { underline: true });
   y += 18;
 
+  const col3X = CONTENT_LEFT + COL_25;
+  const col4X = CONTENT_LEFT + COL_50;
+  const col5X = col4X + RT_COL1;
+  const col6X = CONTENT_LEFT + COL_75;
+
   doc.save().lineWidth(0.65).strokeColor("#000000");
-  // Draw Col 3 & Col 6 full merged vertical cells
-  const col3X = CONTENT_LEFT + rtCols[0] + rtCols[1];
-  const col4X = col3X + rtCols[2];
-  const col5X = col4X + rtCols[3];
-  const col6X = col5X + rtCols[4];
+  doc.rect(col3X, y, COL_25, rtTotalH).stroke();
+  doc.rect(col6X, y, COL_25, rtTotalH).stroke();
 
-  doc.rect(col3X, y, rtCols[2], rtTotalH).stroke();
-  doc.rect(col6X, y, rtCols[5], rtTotalH).stroke();
-
-  // Draw individual cells for Cols 1, 2, 4, 5 across all 11 rows
   for (let r = 0; r <= ROUTINE_TEST_PHASES.length; r++) {
     const ry = y + r * rtRowH;
-    doc.rect(CONTENT_LEFT, ry, rtCols[0], rtRowH).stroke();
-    doc.rect(CONTENT_LEFT + rtCols[0], ry, rtCols[1], rtRowH).stroke();
-    doc.rect(col4X, ry, rtCols[3], rtRowH).stroke();
-    doc.rect(col5X, ry, rtCols[4], rtRowH).stroke();
+    doc.rect(CONTENT_LEFT, ry, RT_COL1, rtRowH).stroke();
+    doc.rect(CONTENT_LEFT + RT_COL1, ry, RT_COL2, rtRowH).stroke();
+    doc.rect(col4X, ry, RT_COL1, rtRowH).stroke();
+    doc.rect(col5X, ry, RT_COL2, rtRowH).stroke();
   }
   doc.restore();
 
-  // Table headers
-  drawBoxText(doc, "PHASES", CONTENT_LEFT, y, rtCols[0], rtRowH, {
+  drawBoxText(doc, "PHASES", CONTENT_LEFT, y, RT_COL1, rtRowH, {
     font: "BodyBold",
-    fontSize: 8.2,
+    fontSize: 8,
     align: "center",
     padX: 2,
   });
-  drawBoxText(doc, "READINGS", CONTENT_LEFT + rtCols[0], y, rtCols[1], rtRowH, {
+  drawBoxText(doc, "READINGS", CONTENT_LEFT + RT_COL1, y, RT_COL2, rtRowH, {
     font: "BodyBold",
-    fontSize: 8.2,
+    fontSize: 8,
     align: "center",
     padX: 2,
   });
-  drawBoxText(doc, "PHASES", col4X, y, rtCols[3], rtRowH, {
+  drawBoxText(doc, "PHASES", col4X, y, RT_COL1, rtRowH, {
     font: "BodyBold",
-    fontSize: 8.2,
+    fontSize: 8,
     align: "center",
     padX: 2,
   });
-  drawBoxText(doc, "READINGS", col5X, y, rtCols[4], rtRowH, {
+  drawBoxText(doc, "READINGS", col5X, y, RT_COL2, rtRowH, {
     font: "BodyBold",
-    fontSize: 8.2,
+    fontSize: 8,
     align: "center",
     padX: 2,
   });
 
-  // Merged column descriptions
-  drawBoxText(
-    doc,
-    "BEFORE\nHIGH\nVOLTAGE\nTEST\nREADINGS",
-    col3X,
-    y,
-    rtCols[2],
-    rtTotalH,
-    {
-      font: "BodyBold",
-      fontSize: 7.8,
-      align: "center",
-      padX: 4,
-    }
-  );
-  drawBoxText(
-    doc,
-    "AFTER\nHIGH\nVOLTAGE\nTEST\nREADINGS",
-    col6X,
-    y,
-    rtCols[5],
-    rtTotalH,
-    {
-      font: "BodyBold",
-      fontSize: 7.8,
-      align: "center",
-      padX: 4,
-    }
-  );
+  drawBoxText(doc, "BEFORE\nHIGH\nVOLTAGE\nTEST\nREADINGS", col3X, y, COL_25, rtTotalH, {
+    font: "BodyBold",
+    fontSize: 7.8,
+    align: "center",
+    padX: 4,
+  });
+  drawBoxText(doc, "AFTER\nHIGH\nVOLTAGE\nTEST\nREADINGS", col6X, y, COL_25, rtTotalH, {
+    font: "BodyBold",
+    fontSize: 7.8,
+    align: "center",
+    padX: 4,
+  });
 
-  // Data rows
   ROUTINE_TEST_PHASES.forEach((phase, idx) => {
     const ry = y + (idx + 1) * rtRowH;
-    drawBoxText(doc, phase, CONTENT_LEFT, ry, rtCols[0], rtRowH, {
-      fontSize: 8.6,
+    drawBoxText(doc, phase, CONTENT_LEFT, ry, RT_COL1, rtRowH, {
+      fontSize: 8.4,
       align: "center",
       padX: 2,
     });
-    drawBoxText(
-      doc,
-      payload.beforeHvReadings[phase] || "",
-      CONTENT_LEFT + rtCols[0],
-      ry,
-      rtCols[1],
-      rtRowH,
-      {
-        fontSize: 8.6,
-        align: "center",
-        padX: 3,
-      }
-    );
-    drawBoxText(doc, phase, col4X, ry, rtCols[3], rtRowH, {
-      fontSize: 8.6,
+    drawBoxText(doc, payload.beforeHvReadings[phase] || "", CONTENT_LEFT + RT_COL1, ry, RT_COL2, rtRowH, {
+      fontSize: 8.4,
+      align: "center",
+      padX: 3,
+    });
+    drawBoxText(doc, phase, col4X, ry, RT_COL1, rtRowH, {
+      fontSize: 8.4,
       align: "center",
       padX: 2,
     });
-    drawBoxText(
-      doc,
-      payload.afterHvReadings[phase] || "",
-      col5X,
-      ry,
-      rtCols[4],
-      rtRowH,
-      {
-        fontSize: 8.6,
-        align: "center",
-        padX: 3,
-      }
-    );
+    drawBoxText(doc, payload.afterHvReadings[phase] || "", col5X, ry, RT_COL2, rtRowH, {
+      fontSize: 8.4,
+      align: "center",
+      padX: 3,
+    });
   });
 
   y += rtTotalH + 10;
@@ -933,7 +773,7 @@ export async function generateFatPdfBuffer(
     .text(`RESULT : ${payload.hvTestResult}`, CONTENT_LEFT, y);
   y += 20;
 
-  // Section: TEST REMARKS
+  // Section: TEST REMARKS (exact 25% | 50% | 25% grid matching Header)
   doc
     .font("BodyBold")
     .fontSize(10.2)
@@ -942,59 +782,36 @@ export async function generateFatPdfBuffer(
   y += 16;
 
   doc.save().lineWidth(0.65).strokeColor("#000000");
-  doc.rect(CONTENT_LEFT, y, remCols[0] + remCols[1], remHeaderH).stroke();
-  doc
-    .rect(CONTENT_LEFT + remCols[0] + remCols[1], y, remCols[2], remHeaderH)
-    .stroke();
+  doc.rect(CONTENT_LEFT, y, COL_75, remHeaderH).stroke();
+  doc.rect(CONTENT_LEFT + COL_75, y, COL_25, remHeaderH).stroke();
   doc.restore();
 
-  drawBoxText(
-    doc,
-    payload.testRemarksText,
-    CONTENT_LEFT,
-    y,
-    remCols[0] + remCols[1],
-    remHeaderH,
-    { fontSize: 9 }
-  );
-  drawBoxText(
-    doc,
-    "Signature",
-    CONTENT_LEFT + remCols[0] + remCols[1],
-    y,
-    remCols[2],
-    remHeaderH,
-    { font: "BodyBold", fontSize: 9.2, align: "center" }
-  );
+  drawBoxText(doc, payload.testRemarksText, CONTENT_LEFT, y, COL_75, remHeaderH, {
+    fontSize: 9,
+  });
+  drawBoxText(doc, "Signature", CONTENT_LEFT + COL_75, y, COL_25, remHeaderH, {
+    font: "BodyBold",
+    fontSize: 9.2,
+    align: "center",
+  });
   y += remHeaderH;
 
   // Tested By row
   drawGridRow(doc, CONTENT_LEFT, y, remCols, sigRowH);
-  drawBoxText(doc, "Tested By", CONTENT_LEFT, y, remCols[0], sigRowH, {
+  drawBoxText(doc, "Tested By", CONTENT_LEFT, y, COL_25, sigRowH, {
     font: "BodyBold",
     fontSize: 9,
   });
-  drawBoxText(
-    doc,
-    payload.testedBy,
-    CONTENT_LEFT + remCols[0],
-    y,
-    remCols[1],
-    sigRowH,
-    { fontSize: 9 }
-  );
+  drawBoxText(doc, payload.testedBy, CONTENT_LEFT + COL_25, y, COL_50, sigRowH, {
+    fontSize: 9,
+  });
   if (testedSigAsset) {
     try {
-      doc.image(
-        testedSigAsset.buffer,
-        CONTENT_LEFT + remCols[0] + remCols[1] + 10,
-        y + 4,
-        {
-          fit: [remCols[2] - 20, sigRowH - 8],
-          align: "center",
-          valign: "center",
-        }
-      );
+      doc.image(testedSigAsset.buffer, CONTENT_LEFT + COL_75 + 10, y + 4, {
+        fit: [COL_25 - 20, sigRowH - 8],
+        align: "center",
+        valign: "center",
+      });
     } catch {
       // ignore invalid image
     }
@@ -1003,31 +820,20 @@ export async function generateFatPdfBuffer(
 
   // Witnessed By row
   drawGridRow(doc, CONTENT_LEFT, y, remCols, sigRowH);
-  drawBoxText(doc, "Witnessed by", CONTENT_LEFT, y, remCols[0], sigRowH, {
+  drawBoxText(doc, "Witnessed by", CONTENT_LEFT, y, COL_25, sigRowH, {
     font: "BodyBold",
     fontSize: 9,
   });
-  drawBoxText(
-    doc,
-    payload.witnessedBy,
-    CONTENT_LEFT + remCols[0],
-    y,
-    remCols[1],
-    sigRowH,
-    { fontSize: 9 }
-  );
+  drawBoxText(doc, payload.witnessedBy, CONTENT_LEFT + COL_25, y, COL_50, sigRowH, {
+    fontSize: 9,
+  });
   if (witnessedSigAsset) {
     try {
-      doc.image(
-        witnessedSigAsset.buffer,
-        CONTENT_LEFT + remCols[0] + remCols[1] + 10,
-        y + 4,
-        {
-          fit: [remCols[2] - 20, sigRowH - 8],
-          align: "center",
-          valign: "center",
-        }
-      );
+      doc.image(witnessedSigAsset.buffer, CONTENT_LEFT + COL_75 + 10, y + 4, {
+        fit: [COL_25 - 20, sigRowH - 8],
+        align: "center",
+        valign: "center",
+      });
     } catch {
       // ignore invalid image
     }
@@ -1036,19 +842,18 @@ export async function generateFatPdfBuffer(
 
   // Date row
   drawGridRow(doc, CONTENT_LEFT, y, remCols, dateRowH);
-  drawBoxText(doc, "Date", CONTENT_LEFT, y, remCols[0], dateRowH, {
+  drawBoxText(doc, "Date", CONTENT_LEFT, y, COL_25, dateRowH, {
     font: "BodyBold",
     fontSize: 9,
   });
-  drawBoxText(doc, repDate, CONTENT_LEFT + remCols[0], y, remCols[1], dateRowH, {
+  drawBoxText(doc, repDate, CONTENT_LEFT + COL_25, y, COL_50, dateRowH, {
     fontSize: 9,
   });
   y += dateRowH;
 
-  // Company Seal placed cleanly below Test Remarks without overlapping anything
+  // Company Seal placed cleanly below Test Remarks
   if (sealAsset) {
-    const sealAvailableBottom = BODY_BOTTOM;
-    const availableH = sealAvailableBottom - (y + sealGap);
+    const availableH = BODY_BOTTOM - (y + sealGap);
     if (availableH >= 48) {
       const boxW = 104;
       const boxH = Math.min(sealBoxH, availableH);
@@ -1066,20 +871,20 @@ export async function generateFatPdfBuffer(
     }
   }
 
-  // Stamp consistent page numbers across all buffered pages
+  // Stamp consistent page numbers ("Page 1 of 2", "Page 2 of 2")
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
     doc.switchToPage(range.start + i);
     doc
       .font("Body")
-      .fontSize(7)
+      .fontSize(6.8)
       .fillColor("#444444")
       .text(
         `Page ${i + 1} of ${range.count}`,
         CONTENT_LEFT + CONTENT_WIDTH - 70,
-        FOOTER_TOP + 12,
+        FOOTER_TOP + 10.5,
         {
-          width: 62,
+          width: 68,
           align: "right",
           lineBreak: false,
         }
