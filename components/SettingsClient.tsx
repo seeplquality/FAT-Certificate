@@ -306,14 +306,20 @@ export default function SettingsClient({
                   ) : (
                     <span className="text-slate-400">Active default</span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAsset(asset.id)}
-                    className="text-rose-600 hover:text-rose-800 inline-flex items-center gap-1"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Remove
-                  </button>
+                  {asset.uploadedBy !== "system-default" ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAsset(asset.id)}
+                      className="text-rose-600 hover:text-rose-800 inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">
+                      Built-in Default
+                    </span>
+                  )}
                 </div>
               </div>
             ))}

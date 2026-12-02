@@ -5,6 +5,10 @@ import {
   RoutineTestPhase,
 } from "./types";
 
+export const DEFAULT_TESTED_SIGNATURE_ID = "default-tested-balaji";
+export const DEFAULT_WITNESSED_SIGNATURE_ID = "default-witnessed-palani";
+export const DEFAULT_COMPANY_SEAL_ID = "default-seepl-seal";
+
 export const STANDARD_COMPANY_SETTINGS: Omit<CompanySettings, "updatedAt"> = {
   id: "default",
   companyName: "Saravanan Electricals & Engineering Pvt. Ltd.",
@@ -15,11 +19,11 @@ export const STANDARD_COMPANY_SETTINGS: Omit<CompanySettings, "updatedAt"> = {
     "SARAVANAN ELECTRICALS ENGINEERING PVT LTD., (ESA GRADE GOVERNMENT LICENCED CONTRACTORS ESA 490)",
   footerLine2: "CHETTIPEEDU INDUSTRIAL ESTATE, SRIPERUBUDUR -602105",
   footerEmail: "info@seepl.in",
-  defaultTestedBy: "",
-  defaultWitnessedBy: "",
-  defaultTestedSignatureId: null,
-  defaultWitnessedSignatureId: null,
-  defaultCompanySealId: null,
+  defaultTestedBy: "Mr. BALAJI.G",
+  defaultWitnessedBy: "Mr. PALANI.A",
+  defaultTestedSignatureId: DEFAULT_TESTED_SIGNATURE_ID,
+  defaultWitnessedSignatureId: DEFAULT_WITNESSED_SIGNATURE_ID,
+  defaultCompanySealId: DEFAULT_COMPANY_SEAL_ID,
   updatedBy: null,
 };
 
@@ -248,10 +252,15 @@ export function createDefaultPayload(
     hvTestDescription: STANDARD_FIELD_DEFAULTS.hvTestDescription,
     hvTestResult: STANDARD_FIELD_DEFAULTS.hvTestResult,
     testRemarksText: STANDARD_FIELD_DEFAULTS.testRemarksText,
-    testedBy: settings?.defaultTestedBy || "",
-    witnessedBy: settings?.defaultWitnessedBy || "",
-    testedBySignatureId: settings?.defaultTestedSignatureId || null,
-    witnessedBySignatureId: settings?.defaultWitnessedSignatureId || null,
-    companySealId: settings?.defaultCompanySealId || null,
+    testedBy:
+      settings?.defaultTestedBy || STANDARD_COMPANY_SETTINGS.defaultTestedBy,
+    witnessedBy:
+      settings?.defaultWitnessedBy ||
+      STANDARD_COMPANY_SETTINGS.defaultWitnessedBy,
+    testedBySignatureId:
+      settings?.defaultTestedSignatureId || DEFAULT_TESTED_SIGNATURE_ID,
+    witnessedBySignatureId:
+      settings?.defaultWitnessedSignatureId || DEFAULT_WITNESSED_SIGNATURE_ID,
+    companySealId: settings?.defaultCompanySealId || DEFAULT_COMPANY_SEAL_ID,
   };
 }

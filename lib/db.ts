@@ -19,6 +19,11 @@ import {
   callAppsScript,
   isAppsScriptConfigured,
 } from "./apps-script";
+import {
+  getBuiltinDefaultAsset,
+  isBuiltinDefaultAssetId,
+  listBuiltinDefaultAssets,
+} from "./default-assets";
 import { formatDisplayDate, STANDARD_COMPANY_SETTINGS } from "./defaults";
 import {
   AssetKind,
@@ -150,14 +155,27 @@ export async function updateCompanySettings(
 // =============================================================================
 
 export async function listAssets(kind?: AssetKind): Promise<StoredAsset[]> {
-  if (getStorageMode() === "APPS_SCRIPT") return asListAssets(kind);
-  return readLocalDb()
-    .assets.filter((a) => !kind || a.kind === kind)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(({ dataBase64: _d, ...rest }) => rest);
+  const custom =
+    getStorageMode() === "APPS_SCRIPT"
+      ? await asListAssets(kind)
+      : readLocalDb()
+          .assets.filter((a) => !kind || a.kind === kind)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map(({ dataBase64: _d, ...rest }) => rest);
+
+  const builtins = listBuiltinDefaultAssets(kind).map((b) => {
+    const hasCustomDefault = custom.some(
+      (c) => c.kind === b.kind && c.isDefault
+    );
+    return { ...b, isDefault: !hasCustomDefault };
+  });
+
+  return [...custom, ...builtins];
 }
 
 export async function getAssetWithData(id: string): Promise<StoredAssetWithData | null> {
+  const builtin = getBuiltinDefaultAsset(id);
+  if (builtin) return builtin;
   if (getStorageMode() === "APPS_SCRIPT") return asGetAssetWithData(id);
   return readLocalDb().assets.find((a) => a.id === id) || null;
 }
@@ -217,6 +235,43 @@ export async function createStoredAsset(input: {
 }
 
 export async function setDefaultAsset(id: string, updatedBy: string): Promise<void> {
+  if (isBuiltinDefaultAssetId(id)) {
+    const builtin = getBuiltinDefaultAsset(id);
+    if (!builtin) throw new Error("Default asset not found.");
+    if (getStorageMode() === "APPS_SCRIPT") {
+      await callAppsScript("clearDefaultAssetKind", { kind: builtin.kind });
+    } else {
+      const db = readLocalDb();
+      db.assets = db.assets.map((a) =>
+        a.kind === builtin.kind ? { ...a, isDefault: false } : a
+      );
+      writeLocalDb(db);
+    }
+    if (builtin.kind === "TESTED_SIGNATURE") {
+      await updateCompanySettings(
+        {
+          defaultTestedSignatureId: builtin.id,
+          defaultTestedBy: builtin.personName || "Mr. BALAJI.G",
+        },
+        updatedBy
+      );
+    } else if (builtin.kind === "WITNESSED_SIGNATURE") {
+      await updateCompanySettings(
+        {
+          defaultWitnessedSignatureId: builtin.id,
+          defaultWitnessedBy: builtin.personName || "Mr. PALANI.A",
+        },
+        updatedBy
+      );
+    } else if (builtin.kind === "COMPANY_SEAL") {
+      await updateCompanySettings(
+        { defaultCompanySealId: builtin.id },
+        updatedBy
+      );
+    }
+    return;
+  }
+
   if (getStorageMode() === "APPS_SCRIPT") {
     return asSetDefaultAsset(id, updatedBy);
   }
@@ -250,6 +305,9 @@ export async function setDefaultAsset(id: string, updatedBy: string): Promise<vo
 }
 
 export async function deleteStoredAsset(id: string): Promise<void> {
+  if (isBuiltinDefaultAssetId(id)) {
+    throw new Error("Built-in SEEPL default assets cannot be deleted.");
+  }
   if (getStorageMode() === "APPS_SCRIPT") return asDeleteStoredAsset(id);
   const db = readLocalDb();
   db.assets = db.assets.filter((a) => a.id !== id);

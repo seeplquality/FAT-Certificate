@@ -160,11 +160,14 @@ export async function asGetCompanySettings(): Promise<CompanySettings> {
     footerLine1: r[5] || STANDARD_COMPANY_SETTINGS.footerLine1,
     footerLine2: r[6] || STANDARD_COMPANY_SETTINGS.footerLine2,
     footerEmail: r[7] || STANDARD_COMPANY_SETTINGS.footerEmail,
-    defaultTestedBy: r[8] || "",
-    defaultWitnessedBy: r[9] || "",
-    defaultTestedSignatureId: r[10] || null,
-    defaultWitnessedSignatureId: r[11] || null,
-    defaultCompanySealId: r[12] || null,
+    defaultTestedBy: r[8] || STANDARD_COMPANY_SETTINGS.defaultTestedBy,
+    defaultWitnessedBy: r[9] || STANDARD_COMPANY_SETTINGS.defaultWitnessedBy,
+    defaultTestedSignatureId:
+      r[10] || STANDARD_COMPANY_SETTINGS.defaultTestedSignatureId,
+    defaultWitnessedSignatureId:
+      r[11] || STANDARD_COMPANY_SETTINGS.defaultWitnessedSignatureId,
+    defaultCompanySealId:
+      r[12] || STANDARD_COMPANY_SETTINGS.defaultCompanySealId,
     updatedBy: r[13] || null,
     updatedAt: r[14] || new Date().toISOString(),
   };

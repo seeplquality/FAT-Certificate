@@ -150,6 +150,11 @@ describe("3-Page PDF Certificate Generator", () => {
     const pdfStr = buffer.toString("latin1");
     const pageMatches = pdfStr.match(/\/Type\s*\/Page\b/g) || [];
     assert.equal(pageMatches.length, 3);
+    assert.equal(payload.testedBy, "Mr. BALAJI.G");
+    assert.equal(payload.witnessedBy, "Mr. PALANI.A");
+    assert.equal(payload.testedBySignatureId, "default-tested-balaji");
+    assert.equal(payload.witnessedBySignatureId, "default-witnessed-palani");
+    assert.equal(payload.companySealId, "default-seepl-seal");
   });
 });
 
