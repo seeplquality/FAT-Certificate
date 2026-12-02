@@ -67,6 +67,11 @@ function getLocalDbPath(): string {
 }
 
 function readLocalDb(): LocalDbSchema {
+  if (process.env.VERCEL === "1") {
+    throw new Error(
+      "Apps Script backend is not configured on Vercel. Add APPS_SCRIPT_URL and APPS_SCRIPT_SECRET in Vercel Environment Variables and redeploy."
+    );
+  }
   const filePath = getLocalDbPath();
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
@@ -89,6 +94,11 @@ function readLocalDb(): LocalDbSchema {
 }
 
 function writeLocalDb(data: LocalDbSchema) {
+  if (process.env.VERCEL === "1") {
+    throw new Error(
+      "Apps Script backend is not configured on Vercel. Cannot write local file on Vercel."
+    );
+  }
   const filePath = getLocalDbPath();
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {

@@ -49,6 +49,7 @@ export async function callAppsScript<T = unknown>(
     method: "POST",
     redirect: "follow",
     cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
     headers: {
       "Content-Type": "text/plain;charset=utf-8",
     },
