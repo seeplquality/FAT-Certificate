@@ -92,6 +92,32 @@ function docxImageType(mimeType: string): "png" | "jpg" {
   return mimeType.includes("png") ? "png" : "jpg";
 }
 
+function fitImageDimensions(
+  buffer: Buffer,
+  maxWidth: number,
+  maxHeight: number
+): { width: number; height: number } {
+  // Parse PNG IHDR width/height if PNG magic bytes match
+  if (
+    buffer.length >= 24 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    const imgW = buffer.readUInt32BE(16);
+    const imgH = buffer.readUInt32BE(20);
+    if (imgW > 0 && imgH > 0) {
+      const scale = Math.min(maxWidth / imgW, maxHeight / imgH);
+      return {
+        width: Math.max(12, Math.round(imgW * scale)),
+        height: Math.max(12, Math.round(imgH * scale)),
+      };
+    }
+  }
+  return { width: maxWidth, height: maxHeight };
+}
+
 function p(
   text: string,
   opts: {
@@ -745,7 +771,11 @@ export async function generateFatDocxBuffer(
                       new ImageRun({
                         type: docxImageType(testedSigAsset.mimeType),
                         data: testedSigAsset.buffer,
-                        transformation: { width: 108, height: 36 },
+                        transformation: fitImageDimensions(
+                          testedSigAsset.buffer,
+                          100,
+                          36
+                        ),
                       }),
                     ],
                   })
@@ -773,7 +803,11 @@ export async function generateFatDocxBuffer(
                       new ImageRun({
                         type: docxImageType(witnessedSigAsset.mimeType),
                         data: witnessedSigAsset.buffer,
-                        transformation: { width: 108, height: 36 },
+                        transformation: fitImageDimensions(
+                          witnessedSigAsset.buffer,
+                          100,
+                          36
+                        ),
                       }),
                     ],
                   })
@@ -896,7 +930,11 @@ export async function generateFatDocxBuffer(
                   new ImageRun({
                     type: docxImageType(sealAsset.mimeType),
                     data: sealAsset.buffer,
-                    transformation: { width: 100, height: 100 },
+                    transformation: fitImageDimensions(
+                      sealAsset.buffer,
+                      100,
+                      100
+                    ),
                   }),
                 ],
               }),
