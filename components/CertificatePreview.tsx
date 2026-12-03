@@ -36,12 +36,7 @@ function ScaledA4Frame({
     const update = () => {
       const w = el.clientWidth;
       if (w > 0) {
-        const widthScale = w / 794;
-        const heightScale =
-          typeof window !== "undefined"
-            ? Math.max(0.42, (window.innerHeight - 230) / 1123)
-            : 1;
-        setScale(Math.min(1, widthScale, heightScale));
+        setScale(Math.min(1.1, w / 794));
       }
     };
     update();
@@ -109,26 +104,26 @@ function PageChrome({
   return (
     <ScaledA4Frame compact={compact}>
       {/* Outer Black Frame matching full A4 Page */}
-      <div className="border border-black flex-1 flex flex-col justify-between p-3">
+      <div className="border border-black flex-1 flex flex-col justify-between p-2.5">
         {/* Header Table — fixed 25% | 50% | 25% grid aligned with every table below */}
         <table className="w-full table-fixed border-collapse border border-black shrink-0">
           <tbody>
             <tr>
-              <td className="border border-black p-1 w-[25%] text-center align-middle">
+              <td className="border border-black p-1.5 w-[25%] text-center align-middle">
                 <img
                   src="/images/seepl-logo.jpg"
                   alt="SEEPL Logo"
-                  className="h-9 w-9 mx-auto object-contain"
+                  className="h-11 w-11 mx-auto object-contain"
                 />
               </td>
-              <td className="border border-black p-1 w-[50%] text-center align-middle">
-                <div className="font-bold text-xs leading-tight tracking-tight uppercase">
+              <td className="border border-black p-1.5 w-[50%] text-center align-middle">
+                <div className="font-bold text-sm leading-snug tracking-tight uppercase">
                   FACTORY ACCEPTANCE TEST
                   <br />
                   CERTIFICATE
                 </div>
               </td>
-              <td className="border border-black p-1 w-[25%] text-[8.5px] font-bold leading-snug align-middle break-all">
+              <td className="border border-black p-1.5 w-[25%] text-[10px] font-bold leading-snug align-middle break-all">
                 <div>DOC NO:</div>
                 <div>{payload.docNo}</div>
                 <div>REP.DATE : {repDate}</div>
@@ -139,12 +134,12 @@ function PageChrome({
         </table>
 
         {/* Page Body — evenly fills the full height of the A4 page */}
-        <div className="flex-1 flex flex-col justify-between py-1.5 min-h-0">
+        <div className="flex-1 flex flex-col justify-between py-2 min-h-0">
           {children}
         </div>
 
         {/* Footer */}
-        <div className="pt-1 text-[8px] font-bold leading-tight flex items-end justify-between gap-2 shrink-0">
+        <div className="pt-1.5 text-[9.5px] font-bold leading-snug flex items-end justify-between gap-2 shrink-0">
           <div>
             <div>{settings.footerLine1}</div>
             <div>
@@ -152,7 +147,7 @@ function PageChrome({
               <span className="text-blue-700 underline">{settings.footerEmail}</span>
             </div>
           </div>
-          <div className="text-[7.5px] font-normal text-slate-600 shrink-0">
+          <div className="text-[9px] font-normal text-slate-600 shrink-0">
             Page {pageNumber} of {totalPages}
           </div>
         </div>
@@ -171,10 +166,10 @@ const CertificatePreview = React.memo(function CertificatePreview({
   const sealId = payload.companySealId || settings.defaultCompanySealId;
   const technicalRows = buildTechnicalDetailRows(payload);
   const isDense = technicalRows.length > 10;
-  const cellPad = isDense ? "px-1.5 py-[1px]" : "px-1.5 py-0.5";
+  const cellPad = isDense ? "px-2 py-[2px]" : "px-2 py-1";
   const tableText = isDense
-    ? "text-[7.5px] sm:text-[8px] leading-tight"
-    : "text-[8px] sm:text-[8.5px] leading-tight";
+    ? "text-[9px] leading-tight"
+    : "text-[10px] leading-snug";
 
   return (
     <div className="space-y-4">
@@ -232,7 +227,7 @@ const CertificatePreview = React.memo(function CertificatePreview({
         </table>
 
         <div>
-          <div className="font-bold text-[8.5px] sm:text-[9px] mb-0.5">
+          <div className="font-bold text-[10.5px] mb-0.5">
             TECHNICAL DETAILS:
           </div>
 
@@ -280,7 +275,7 @@ const CertificatePreview = React.memo(function CertificatePreview({
 
         {/* 1. GENERAL AND FUNCTIONAL CHECKS (25% | 50% | 25% — matches Header dividers) */}
         <div>
-          <div className="font-bold text-[8.5px] sm:text-[9px] underline mb-0.5">
+          <div className="font-bold text-[10.5px] underline mb-0.5">
             1. GENERAL AND FUNCTIONAL CHECKS
           </div>
 
@@ -304,7 +299,7 @@ const CertificatePreview = React.memo(function CertificatePreview({
                   Dimension of Panel as per GA drawing
                 </td>
                 <td className={`border border-black ${cellPad}`}>
-                  <div className="mx-auto w-[190px] grid grid-cols-[96px_12px_1fr] items-center text-left">
+                  <div className="mx-auto w-[216px] grid grid-cols-[106px_14px_1fr] items-center text-left">
                     <span>Height with base</span>
                     <span className="text-center">:</span>
                     <span className="pl-1.5">
@@ -318,7 +313,7 @@ const CertificatePreview = React.memo(function CertificatePreview({
               </tr>
               <tr>
                 <td className={`border border-black ${cellPad}`}>
-                  <div className="mx-auto w-[190px] grid grid-cols-[96px_12px_1fr] items-center text-left">
+                  <div className="mx-auto w-[216px] grid grid-cols-[106px_14px_1fr] items-center text-left">
                     <span>Width without door</span>
                     <span className="text-center">:</span>
                     <span className="pl-1.5">
@@ -329,7 +324,7 @@ const CertificatePreview = React.memo(function CertificatePreview({
               </tr>
               <tr>
                 <td className={`border border-black ${cellPad}`}>
-                  <div className="mx-auto w-[190px] grid grid-cols-[96px_12px_1fr] items-center text-left">
+                  <div className="mx-auto w-[216px] grid grid-cols-[106px_14px_1fr] items-center text-left">
                     <span>Depth without door</span>
                     <span className="text-center">:</span>
                     <span className="pl-1.5">
@@ -364,17 +359,17 @@ const CertificatePreview = React.memo(function CertificatePreview({
                 </td>
                 <td className={`border border-black ${cellPad}`}>
                   <div className="mx-auto w-fit max-w-full space-y-0.5 text-left">
-                    <div className="grid grid-cols-[50px_12px_1fr] items-center">
+                    <div className="grid grid-cols-[56px_14px_1fr] items-center">
                       <span>PHASE</span>
                       <span className="text-center">:</span>
                       <span className="pl-1.5">{payload.checks.busbarPhase}</span>
                     </div>
-                    <div className="grid grid-cols-[50px_12px_1fr] items-center">
+                    <div className="grid grid-cols-[56px_14px_1fr] items-center">
                       <span>NEUTRAL</span>
                       <span className="text-center">:</span>
                       <span className="pl-1.5">{payload.checks.busbarNeutral}</span>
                     </div>
-                    <div className="grid grid-cols-[50px_12px_1fr] items-center">
+                    <div className="grid grid-cols-[56px_14px_1fr] items-center">
                       <span>EARTH</span>
                       <span className="text-center">:</span>
                       <span className="pl-1.5">{payload.checks.busbarEarth}</span>

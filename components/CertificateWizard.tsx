@@ -1053,7 +1053,7 @@ export default function CertificateWizard({
       {/* Main Layout: Two-Column Studio (Form Left + Sticky Live Preview Right) */}
       <div
         className={`grid gap-5 items-start ${
-          showLivePreview ? "lg:grid-cols-[1.06fr_0.94fr]" : "grid-cols-1"
+          showLivePreview ? "lg:grid-cols-[1fr_1fr]" : "grid-cols-1"
         }`}
       >
         {/* FORM PANEL */}
@@ -2697,7 +2697,7 @@ export default function CertificateWizard({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-2 sm:p-2.5 max-h-[calc(100vh-145px)] overflow-y-auto overflow-x-hidden">
+              <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-1.5 sm:p-2 max-h-[calc(100vh-145px)] overflow-y-auto overflow-x-hidden">
                 <CertificatePreview
                   payload={deferredPayload}
                   settings={settings}
