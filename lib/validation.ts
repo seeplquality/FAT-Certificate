@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getNormalizedIncomers } from "./defaults";
 import { FatCertificatePayload, ROUTINE_TEST_PHASES } from "./types";
 
 const phaseReadingSchema = z.object(
@@ -33,6 +34,14 @@ export const certificatePayloadSchema = z.object({
 
   incomerLabel: z.string().trim(),
   incomerDescription: z.string().trim(),
+  incomers: z
+    .array(
+      z.object({
+        label: z.string().trim(),
+        description: z.string().trim(),
+      })
+    )
+    .optional(),
   cableEntry: z.string().trim(),
   auxiliarySupply: z.string().trim(),
   controlSupply: z.string().trim(),
@@ -151,13 +160,16 @@ export function validateForFinalization(
       message: "Project Name is required.",
     });
   }
-  if (!payload.incomerDescription.trim()) {
-    issues.push({
-      field: "incomerDescription",
-      step: 1,
-      message: `${payload.incomerLabel || "Incomer"} rating/equipment description is required.`,
-    });
-  }
+  const incomers = getNormalizedIncomers(payload);
+  incomers.forEach((inc, idx) => {
+    if (!inc.description.trim()) {
+      issues.push({
+        field: idx === 0 ? "incomerDescription" : `incomers.${idx}.description`,
+        step: 1,
+        message: `${inc.label || `Incomer ${idx + 1}`} rating/equipment description is required.`,
+      });
+    }
+  });
 
   // Step 2 required dimensions & busbar
   if (!payload.checks.dimensionHeightWithBase.trim()) {

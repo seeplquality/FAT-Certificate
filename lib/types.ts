@@ -89,6 +89,11 @@ export interface GeneralFunctionalChecks {
   busbarRemarks: string;
 }
 
+export interface IncomerEntry {
+  label: string;
+  description: string;
+}
+
 export interface FatCertificatePayload {
   // Header & General Info (Page 1)
   docNo: string;
@@ -116,6 +121,7 @@ export interface FatCertificatePayload {
   // Technical Details Right Column (Page 1)
   incomerLabel: string;
   incomerDescription: string;
+  incomers?: IncomerEntry[];
   cableEntry: string;
   auxiliarySupply: string;
   controlSupply: string;

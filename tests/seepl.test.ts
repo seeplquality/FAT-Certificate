@@ -16,6 +16,7 @@ import {
   updateCertificateDriveLink,
 } from "../lib/db";
 import {
+  buildTechnicalDetailRows,
   createDefaultPayload,
   DROPDOWN_OPTIONS,
   formatDisplayDate,
@@ -161,6 +162,45 @@ describe("2-Page PDF Certificate Generator", () => {
     assert.equal(payload.testedBySignatureId, "default-tested-balaji");
     assert.equal(payload.witnessedBySignatureId, "default-witnessed-palani");
     assert.equal(payload.companySealId, "default-seepl-seal");
+  });
+
+  it("supports multiple incomers while staying strictly 2 pages in PDF & DOCX", async () => {
+    const payload = createDefaultPayload();
+    payload.workOrderNo = "SEEPL/137/26-27";
+    payload.repNo = "202612137/26-27";
+    payload.panelDescription = "PCC-1 MAIN PANEL";
+    payload.client = "M/s. TAICHUANG ENGINEERING INDIA PVT LTD";
+    payload.project = "M/s. TSMTGUJARAT";
+    payload.incomers = [
+      { label: "INCOMER-1", description: "2000A FP MDO ACB" },
+      { label: "INCOMER-2", description: "1600A FP MDO ACB" },
+      { label: "DG INCOMER-1", description: "1250A FP MDO ACB" },
+      { label: "BUSBAR-1", description: "2000A FP MDO BUS COUPLER" },
+    ];
+    payload.incomerLabel = payload.incomers[0].label;
+    payload.incomerDescription = payload.incomers[0].description;
+    payload.checks.dimensionHeightWithBase = "2000+75mm";
+    payload.checks.dimensionWidthWithoutDoor = "1600mm";
+    payload.checks.dimensionDepthWithoutDoor = "1000mm";
+
+    assert.equal(validateForFinalization(payload).length, 0);
+    const techRows = buildTechnicalDetailRows(payload);
+    assert.equal(techRows.length, 12);
+    assert.equal(techRows[1][2], "INCOMER-2");
+    assert.equal(techRows[2][2], "DG INCOMER-1");
+
+    const pdfBuf = await generateFatPdfBuffer(payload, {
+      ...STANDARD_COMPANY_SETTINGS,
+      updatedAt: new Date().toISOString(),
+    });
+    const pageMatches = pdfBuf.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
+    assert.equal(pageMatches.length, 2);
+
+    const docxBuf = await generateFatDocxBuffer(payload, {
+      ...STANDARD_COMPANY_SETTINGS,
+      updatedAt: new Date().toISOString(),
+    });
+    assert.equal(docxBuf.subarray(0, 2).toString("ascii"), "PK");
   });
 });
 

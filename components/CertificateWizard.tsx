@@ -18,12 +18,14 @@ import {
   FileText,
   History,
   Loader2,
+  Plus,
   Printer,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -36,6 +38,7 @@ import {
   DROPDOWN_OPTIONS,
   formatDisplayDate,
   generateRepNo,
+  getNormalizedIncomers,
   resolveAssetImageUrl,
   STANDARD_FIELD_DEFAULTS,
   STANDARD_TEST_DETAILS,
@@ -313,6 +316,58 @@ export default function CertificateWizard({
       ...prev,
       checks: { ...prev.checks, [key]: value },
     }));
+  };
+
+  const incomersList = useMemo(
+    () => getNormalizedIncomers(payload),
+    [payload]
+  );
+
+  const syncIncomers = (
+    nextIncomers: Array<{ label: string; description: string }>
+  ) => {
+    const safeList =
+      nextIncomers.length > 0
+        ? nextIncomers
+        : [
+            {
+              label: STANDARD_FIELD_DEFAULTS.incomerLabel,
+              description: "",
+            },
+          ];
+    setPayload((prev) => ({
+      ...prev,
+      incomers: safeList,
+      incomerLabel: safeList[0].label || STANDARD_FIELD_DEFAULTS.incomerLabel,
+      incomerDescription: safeList[0].description || "",
+    }));
+  };
+
+  const handleAddIncomer = () => {
+    const usedLabels = new Set(
+      incomersList.map((inc) => inc.label.trim().toUpperCase())
+    );
+    const suggested =
+      DROPDOWN_OPTIONS.incomerLabel.find(
+        (opt) => !usedLabels.has(opt.toUpperCase())
+      ) || `INCOMER-${incomersList.length + 1}`;
+    syncIncomers([...incomersList, { label: suggested, description: "" }]);
+  };
+
+  const handleUpdateIncomer = (
+    index: number,
+    field: "label" | "description",
+    value: string
+  ) => {
+    const next = incomersList.map((inc, idx) =>
+      idx === index ? { ...inc, [field]: value } : inc
+    );
+    syncIncomers(next);
+  };
+
+  const handleRemoveIncomer = (index: number) => {
+    if (incomersList.length <= 1) return;
+    syncIncomers(incomersList.filter((_, idx) => idx !== index));
   };
 
   function handleSelectWorkOrder(group: WorkOrderGroup) {
@@ -1455,34 +1510,80 @@ export default function CertificateWizard({
 
                   {/* Right Column */}
                   <div className="space-y-3.5 bg-slate-50/60 p-4 rounded-lg border border-slate-200/80">
-                    <h3 className="text-xs font-bold text-[#0f2b4c] uppercase tracking-wider">
-                      Right Column
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <ComboboxInput
-                        label="Incomer / Feeder Label"
-                        value={payload.incomerLabel}
-                        onChange={(v) => updateField("incomerLabel", v)}
-                        options={DROPDOWN_OPTIONS.incomerLabel}
-                        standardDefault={STANDARD_FIELD_DEFAULTS.incomerLabel}
-                        disabled={readOnly}
-                      />
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                          Rating / Equipment Desc
-                          <span className="text-rose-600 ml-0.5">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          disabled={readOnly}
-                          value={payload.incomerDescription}
-                          onChange={(e) =>
-                            updateField("incomerDescription", e.target.value)
-                          }
-                          placeholder="e.g. 2000A FP MDO ACB"
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#173a66] focus:outline-none focus:ring-2 focus:ring-[#173a66]/15"
-                        />
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-[#0f2b4c] uppercase tracking-wider">
+                        Right Column · Incomers / Feeders ({incomersList.length})
+                      </h3>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={handleAddIncomer}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Add Incomer
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {incomersList.map((inc, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-end bg-white p-2.5 rounded-md border border-slate-200/80"
+                        >
+                          <ComboboxInput
+                            label={
+                              idx === 0
+                                ? "Incomer / Feeder Label"
+                                : `Incomer ${idx + 1} Label`
+                            }
+                            value={inc.label}
+                            onChange={(v) =>
+                              handleUpdateIncomer(idx, "label", v)
+                            }
+                            options={DROPDOWN_OPTIONS.incomerLabel}
+                            standardDefault={
+                              idx === 0
+                                ? STANDARD_FIELD_DEFAULTS.incomerLabel
+                                : undefined
+                            }
+                            disabled={readOnly}
+                          />
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
+                              {idx === 0
+                                ? "Rating / Equipment Desc"
+                                : `Incomer ${idx + 1} Rating`}
+                              <span className="text-rose-600 ml-0.5">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              disabled={readOnly}
+                              value={inc.description}
+                              onChange={(e) =>
+                                handleUpdateIncomer(
+                                  idx,
+                                  "description",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="e.g. 2000A FP MDO ACB"
+                              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#173a66] focus:outline-none focus:ring-2 focus:ring-[#173a66]/15"
+                            />
+                          </div>
+                          {!readOnly && incomersList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveIncomer(idx)}
+                              title="Remove incomer"
+                              className="h-[38px] px-2.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 inline-flex items-center justify-center transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
                     </div>
 
                     <ComboboxInput

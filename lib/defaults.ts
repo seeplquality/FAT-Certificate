@@ -1,6 +1,7 @@
 import {
   CompanySettings,
   FatCertificatePayload,
+  IncomerEntry,
   ROUTINE_TEST_PHASES,
   RoutineTestPhase,
 } from "./types";
@@ -263,6 +264,12 @@ export function createDefaultPayload(
     system: STANDARD_FIELD_DEFAULTS.system,
     incomerLabel: STANDARD_FIELD_DEFAULTS.incomerLabel,
     incomerDescription: STANDARD_FIELD_DEFAULTS.incomerDescription,
+    incomers: [
+      {
+        label: STANDARD_FIELD_DEFAULTS.incomerLabel,
+        description: STANDARD_FIELD_DEFAULTS.incomerDescription,
+      },
+    ],
     cableEntry: STANDARD_FIELD_DEFAULTS.cableEntry,
     auxiliarySupply: STANDARD_FIELD_DEFAULTS.auxiliarySupply,
     controlSupply: STANDARD_FIELD_DEFAULTS.controlSupply,
@@ -290,4 +297,82 @@ export function createDefaultPayload(
       settings?.defaultWitnessedSignatureId || DEFAULT_WITNESSED_SIGNATURE_ID,
     companySealId: settings?.defaultCompanySealId || DEFAULT_COMPANY_SEAL_ID,
   };
+}
+
+/**
+ * Returns the normalized list of incomers/feeders, staying backward compatible
+ * with legacy single-incomer certificates that lack `payload.incomers`.
+ */
+export function getNormalizedIncomers(
+  payload: Pick<
+    FatCertificatePayload,
+    "incomerLabel" | "incomerDescription" | "incomers"
+  >
+): IncomerEntry[] {
+  if (Array.isArray(payload.incomers) && payload.incomers.length > 0) {
+    return payload.incomers.map((item, idx) => ({
+      label:
+        (item.label || "").trim() ||
+        (idx === 0 ? payload.incomerLabel : "") ||
+        `INCOMER-${idx + 1}`,
+      description:
+        item.description ||
+        (idx === 0 && payload.incomers!.length === 1
+          ? payload.incomerDescription || ""
+          : ""),
+    }));
+  }
+  return [
+    {
+      label: payload.incomerLabel || STANDARD_FIELD_DEFAULTS.incomerLabel,
+      description: payload.incomerDescription || "",
+    },
+  ];
+}
+
+/**
+ * Builds the 4-column TECHNICAL DETAILS rows ([leftLabel, leftVal, rightLabel, rightVal]),
+ * expanding cleanly when multiple incomers are present.
+ */
+export function buildTechnicalDetailRows(
+  payload: FatCertificatePayload
+): Array<[string, string, string, string]> {
+  const leftPairs: Array<[string, string]> = [
+    ["Panel Standard", payload.panelStandard],
+    ["Panel Type", payload.panelType],
+    ["Rated Voltage", payload.ratedVoltage],
+    ["Rated Frequency", payload.ratedFrequency],
+    ["Degree of Protection", payload.degreeOfProtection],
+    ["Panel Application", payload.panelApplication],
+    ["Mounting Type", payload.mountingType],
+    ["Busbar Material", payload.busbarMaterial],
+    ["System", payload.system],
+  ];
+
+  const incomers = getNormalizedIncomers(payload);
+  const rightPairs: Array<[string, string]> = [
+    ...incomers.map(
+      (inc, idx): [string, string] => [
+        inc.label || `INCOMER-${idx + 1}`,
+        inc.description || "—",
+      ]
+    ),
+    ["Cable Entry", payload.cableEntry],
+    ["Auxiliary Supply", payload.auxiliarySupply],
+    ["Control Supply", payload.controlSupply],
+    ["Enclosure Material", payload.enclosureMaterial],
+    ["Sheet Thickness", payload.sheetThickness],
+    ["Surface Treatment", payload.surfaceTreatment],
+    ["Paint Type", payload.paintType],
+    ["Paint Shade", payload.paintShade],
+  ];
+
+  const rowCount = Math.max(leftPairs.length, rightPairs.length);
+  const rows: Array<[string, string, string, string]> = [];
+  for (let i = 0; i < rowCount; i++) {
+    const [l1, v1] = leftPairs[i] ?? ["", ""];
+    const [l2, v2] = rightPairs[i] ?? ["", ""];
+    rows.push([l1, v1, l2, v2]);
+  }
+  return rows;
 }

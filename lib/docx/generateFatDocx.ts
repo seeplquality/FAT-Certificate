@@ -24,7 +24,7 @@ import {
   WidthType,
 } from "docx";
 import { resolveAssetBuffer } from "../blob";
-import { formatDisplayDate } from "../defaults";
+import { buildTechnicalDetailRows, formatDisplayDate } from "../defaults";
 import {
   CompanySettings,
   FatCertificatePayload,
@@ -360,7 +360,12 @@ export async function generateFatDocxBuffer(
     });
   }
 
-  // PAGE 1: General Info, Technical Details, Test Detail & General & Functional Checks (all on 25%|25%|25%|25% / 25%|50%|25%)
+  // PAGE 1: General Info, Technical Details (+ multi-incomers), Test Detail & Checks
+  const technicalRows = buildTechnicalDetailRows(payload);
+  const extraTechRows = Math.max(0, technicalRows.length - 9);
+  const p1FontSize = extraTechRows >= 3 ? 13 : extraTechRows >= 1 ? 14 : 15;
+  const p1RowScale = extraTechRows >= 3 ? 0.78 : extraTechRows >= 1 ? 0.88 : 1;
+
   const generalInfoTable = new Table({
     width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
     columnWidths: [COL_25_DXA, COL_25_HALF_DXA, COL_25_DXA, COL_25_HALF_DXA],
@@ -383,12 +388,12 @@ export async function generateFatDocxBuffer(
     ].map(([l1, v1, l2, v2]) =>
       row(
         [
-          cell([p(l1, { bold: true, size: 15 })], { widthDxa: COL_25_DXA, compact: true }),
-          cell([p(v1, { size: 15 })], { widthDxa: COL_25_HALF_DXA, compact: true }),
-          cell([p(l2, { bold: true, size: 15 })], { widthDxa: COL_25_DXA, compact: true }),
-          cell([p(v2, { size: 15 })], { widthDxa: COL_25_HALF_DXA, compact: true }),
+          cell([p(l1, { bold: true, size: p1FontSize })], { widthDxa: COL_25_DXA, compact: true }),
+          cell([p(v1, { size: p1FontSize })], { widthDxa: COL_25_HALF_DXA, compact: true }),
+          cell([p(l2, { bold: true, size: p1FontSize })], { widthDxa: COL_25_DXA, compact: true }),
+          cell([p(v2, { size: p1FontSize })], { widthDxa: COL_25_HALF_DXA, compact: true }),
         ],
-        340
+        Math.round(340 * p1RowScale)
       )
     ),
   });
@@ -397,60 +402,15 @@ export async function generateFatDocxBuffer(
     width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
     columnWidths: [COL_25_DXA, COL_25_HALF_DXA, COL_25_DXA, COL_25_HALF_DXA],
     layout: TableLayoutType.FIXED,
-    rows: [
-      [
-        "Panel Standard",
-        payload.panelStandard,
-        payload.incomerLabel,
-        payload.incomerDescription || "—",
-      ],
-      ["Panel Type", payload.panelType, "Cable Entry", payload.cableEntry],
-      [
-        "Rated Voltage",
-        payload.ratedVoltage,
-        "Auxiliary Supply",
-        payload.auxiliarySupply,
-      ],
-      [
-        "Rated Frequency",
-        payload.ratedFrequency,
-        "Control Supply",
-        payload.controlSupply,
-      ],
-      [
-        "Degree of Protection",
-        payload.degreeOfProtection,
-        "Enclosure Material",
-        payload.enclosureMaterial,
-      ],
-      [
-        "Panel Application",
-        payload.panelApplication,
-        "Sheet Thickness",
-        payload.sheetThickness,
-      ],
-      [
-        "Mounting Type",
-        payload.mountingType,
-        "Surface Treatment",
-        payload.surfaceTreatment,
-      ],
-      [
-        "Busbar Material",
-        payload.busbarMaterial,
-        "Paint Type",
-        payload.paintType,
-      ],
-      ["System", payload.system, "Paint Shade", payload.paintShade],
-    ].map(([l1, v1, l2, v2]) =>
+    rows: technicalRows.map(([l1, v1, l2, v2]) =>
       row(
         [
-          cell([p(l1, { size: 15 })], { widthDxa: COL_25_DXA, compact: true }),
-          cell([p(v1, { size: 15 })], { widthDxa: COL_25_HALF_DXA, compact: true }),
-          cell([p(l2, { size: 15 })], { widthDxa: COL_25_DXA, compact: true }),
-          cell([p(v2, { size: 15 })], { widthDxa: COL_25_HALF_DXA, compact: true }),
+          cell([p(l1, { size: p1FontSize })], { widthDxa: COL_25_DXA, compact: true }),
+          cell([p(v1, { size: p1FontSize })], { widthDxa: COL_25_HALF_DXA, compact: true }),
+          cell([p(l2, { size: p1FontSize })], { widthDxa: COL_25_DXA, compact: true }),
+          cell([p(v2, { size: p1FontSize })], { widthDxa: COL_25_HALF_DXA, compact: true }),
         ],
-        290
+        Math.round(290 * p1RowScale)
       )
     ),
   });
@@ -462,26 +422,26 @@ export async function generateFatDocxBuffer(
     rows: [
       row(
         [
-          cell([p("TEST DETAIL", { bold: true, size: 16 })], {
+          cell([p("TEST DETAIL", { bold: true, size: p1FontSize + 1 })], {
             columnSpan: 2,
             compact: true,
           }),
         ],
-        300
+        Math.round(300 * p1RowScale)
       ),
       ...payload.testDetails.map((item, idx) =>
         row(
           [
-            cell([p(String(idx + 1), { size: 15, align: AlignmentType.CENTER })], {
+            cell([p(String(idx + 1), { size: p1FontSize, align: AlignmentType.CENTER })], {
               widthDxa: COL_25_DXA,
               compact: true,
             }),
-            cell([p(item, { size: 15 })], {
+            cell([p(item, { size: p1FontSize })], {
               widthDxa: COL_75_DXA,
               compact: true,
             }),
           ],
-          280
+          Math.round(280 * p1RowScale)
         )
       ),
     ],
@@ -495,7 +455,7 @@ export async function generateFatDocxBuffer(
       ["Depth without door", payload.checks.dimensionDepthWithoutDoor],
     ],
     COL_50_DXA,
-    15
+    p1FontSize
   );
 
   const busbarParagraphs = buildAlignedColonGroup(
@@ -505,7 +465,7 @@ export async function generateFatDocxBuffer(
       ["EARTH", payload.checks.busbarEarth],
     ],
     COL_50_DXA,
-    15
+    p1FontSize
   );
 
   const checksTable = new Table({
@@ -516,23 +476,23 @@ export async function generateFatDocxBuffer(
       row(
         [
           cell(
-            [p("Description", { bold: true, size: 16, align: AlignmentType.CENTER })],
+            [p("Description", { bold: true, size: p1FontSize + 1, align: AlignmentType.CENTER })],
             { widthDxa: COL_25_DXA, compact: true }
           ),
           cell(
-            [p("Observation", { bold: true, size: 16, align: AlignmentType.CENTER })],
+            [p("Observation", { bold: true, size: p1FontSize + 1, align: AlignmentType.CENTER })],
             { widthDxa: COL_50_DXA, compact: true }
           ),
           cell(
-            [p("Remarks", { bold: true, size: 16, align: AlignmentType.CENTER })],
+            [p("Remarks", { bold: true, size: p1FontSize + 1, align: AlignmentType.CENTER })],
             { widthDxa: COL_25_DXA, compact: true }
           ),
         ],
-        320
+        Math.round(320 * p1RowScale)
       ),
       row(
         [
-          cell([p("Dimension of Panel as per GA drawing", { size: 15 })], {
+          cell([p("Dimension of Panel as per GA drawing", { size: p1FontSize })], {
             widthDxa: COL_25_DXA,
             rowSpan: 3,
             compact: true,
@@ -541,17 +501,17 @@ export async function generateFatDocxBuffer(
           cell(
             [
               p(payload.checks.dimensionRemarks, {
-                size: 15,
+                size: p1FontSize,
                 align: AlignmentType.CENTER,
               }),
             ],
             { widthDxa: COL_25_DXA, rowSpan: 3, compact: true }
           ),
         ],
-        270
+        Math.round(270 * p1RowScale)
       ),
-      row([cell([dimParagraphs[1]], { widthDxa: COL_50_DXA, compact: true })], 270),
-      row([cell([dimParagraphs[2]], { widthDxa: COL_50_DXA, compact: true })], 270),
+      row([cell([dimParagraphs[1]], { widthDxa: COL_50_DXA, compact: true })], Math.round(270 * p1RowScale)),
+      row([cell([dimParagraphs[2]], { widthDxa: COL_50_DXA, compact: true })], Math.round(270 * p1RowScale)),
       ...[
         [
           "Paint Thickness",
@@ -598,22 +558,22 @@ export async function generateFatDocxBuffer(
       ].map(([desc, obs, rem]) =>
         row(
           [
-            cell([p(desc, { size: 15 })], { widthDxa: COL_25_DXA, compact: true }),
-            cell([p(obs, { size: 15, align: AlignmentType.CENTER })], {
+            cell([p(desc, { size: p1FontSize })], { widthDxa: COL_25_DXA, compact: true }),
+            cell([p(obs, { size: p1FontSize, align: AlignmentType.CENTER })], {
               widthDxa: COL_50_DXA,
               compact: true,
             }),
-            cell([p(rem, { size: 15, align: AlignmentType.CENTER })], {
+            cell([p(rem, { size: p1FontSize, align: AlignmentType.CENTER })], {
               widthDxa: COL_25_DXA,
               compact: true,
             }),
           ],
-          300
+          Math.round(300 * p1RowScale)
         )
       ),
       row(
         [
-          cell([p("MAIN BUSBAR DETAILS", { bold: true, size: 15 })], {
+          cell([p("MAIN BUSBAR DETAILS", { bold: true, size: p1FontSize })], {
             widthDxa: COL_25_DXA,
             compact: true,
           }),
@@ -621,14 +581,14 @@ export async function generateFatDocxBuffer(
           cell(
             [
               p(payload.checks.busbarRemarks, {
-                size: 15,
+                size: p1FontSize,
                 align: AlignmentType.CENTER,
               }),
             ],
             { widthDxa: COL_25_DXA, compact: true }
           ),
         ],
-        780
+        Math.round(780 * p1RowScale)
       ),
     ],
   });
