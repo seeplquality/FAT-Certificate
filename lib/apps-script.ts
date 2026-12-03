@@ -11,6 +11,7 @@ import {
 } from "./types";
 
 const CHUNK_SIZE = 40_000;
+const TAB_CACHE_TTL_MS = 30_000;
 
 export const APPS_SCRIPT_TABS = {
   SETTINGS: "FAT_Settings",
@@ -19,6 +20,17 @@ export const APPS_SCRIPT_TABS = {
   CERTIFICATES: "FAT_Certificates",
   REVISIONS: "FAT_Revisions",
 } as const;
+
+const tabReadCache = new Map<string, { rows: string[][]; expiresAt: number }>();
+const tabInflight = new Map<string, Promise<string[][]>>();
+
+export function invalidateAppsScriptTabCache(tab?: string) {
+  if (!tab) {
+    tabReadCache.clear();
+    return;
+  }
+  tabReadCache.delete(tab);
+}
 
 export function getAppsScriptConfig() {
   const url = process.env.APPS_SCRIPT_URL?.trim() || "";
@@ -78,6 +90,21 @@ export async function callAppsScript<T = unknown>(
   if (!parsed.ok) {
     throw new Error(parsed.error || `Apps Script action "${action}" failed.`);
   }
+
+  // Invalidate cached tab rows after any Apps Script write mutation
+  if (
+    action === "appendRows" ||
+    action === "updateRowById" ||
+    action === "deleteRowsByCol"
+  ) {
+    const tab = typeof payload.tab === "string" ? payload.tab : undefined;
+    invalidateAppsScriptTabCache(tab);
+  } else if (action === "clearDefaultAssetKind") {
+    invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.ASSETS);
+  } else if (action === "updateRevisionRow") {
+    invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.REVISIONS);
+  }
+
   return parsed.data as T;
 }
 
@@ -101,42 +128,66 @@ export function reassembleBase64(
 }
 
 async function readTab(tab: string): Promise<string[][]> {
-  const res = await callAppsScript<{ rows: string[][] }>("readTab", { tab });
-  return res.rows || [];
+  const cached = tabReadCache.get(tab);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.rows;
+  }
+  const existingInflight = tabInflight.get(tab);
+  if (existingInflight) {
+    return existingInflight;
+  }
+
+  const reqPromise = callAppsScript<{ rows: string[][] }>("readTab", { tab })
+    .then((res) => {
+      const rows = res.rows || [];
+      tabReadCache.set(tab, {
+        rows,
+        expiresAt: Date.now() + TAB_CACHE_TTL_MS,
+      });
+      return rows;
+    })
+    .finally(() => {
+      tabInflight.delete(tab);
+    });
+
+  tabInflight.set(tab, reqPromise);
+  return reqPromise;
 }
 
 let appsScriptSeeded = false;
-async function ensureAppsScriptSeeded(): Promise<void> {
-  if (appsScriptSeeded) return;
-
+async function ensureAppsScriptSeeded(): Promise<string[][]> {
   const settingsRows = await readTab(APPS_SCRIPT_TABS.SETTINGS);
+  if (appsScriptSeeded) return settingsRows;
+
   if (settingsRows.length === 0) {
     const now = new Date().toISOString();
+    const defaultRow = [
+      "default",
+      STANDARD_COMPANY_SETTINGS.companyName,
+      STANDARD_COMPANY_SETTINGS.manufacturerName,
+      STANDARD_COMPANY_SETTINGS.docNo,
+      STANDARD_COMPANY_SETTINGS.qualityAssurancePlan,
+      STANDARD_COMPANY_SETTINGS.footerLine1,
+      STANDARD_COMPANY_SETTINGS.footerLine2,
+      STANDARD_COMPANY_SETTINGS.footerEmail,
+      STANDARD_COMPANY_SETTINGS.defaultTestedBy,
+      STANDARD_COMPANY_SETTINGS.defaultWitnessedBy,
+      "",
+      "",
+      "",
+      "",
+      now,
+    ];
     await callAppsScript("appendRows", {
       tab: APPS_SCRIPT_TABS.SETTINGS,
-      rows: [
-        [
-          "default",
-          STANDARD_COMPANY_SETTINGS.companyName,
-          STANDARD_COMPANY_SETTINGS.manufacturerName,
-          STANDARD_COMPANY_SETTINGS.docNo,
-          STANDARD_COMPANY_SETTINGS.qualityAssurancePlan,
-          STANDARD_COMPANY_SETTINGS.footerLine1,
-          STANDARD_COMPANY_SETTINGS.footerLine2,
-          STANDARD_COMPANY_SETTINGS.footerEmail,
-          STANDARD_COMPANY_SETTINGS.defaultTestedBy,
-          STANDARD_COMPANY_SETTINGS.defaultWitnessedBy,
-          "",
-          "",
-          "",
-          "",
-          now,
-        ],
-      ],
+      rows: [defaultRow],
     });
+    appsScriptSeeded = true;
+    return [defaultRow];
   }
 
   appsScriptSeeded = true;
+  return settingsRows;
 }
 
 // =============================================================================
@@ -144,8 +195,7 @@ async function ensureAppsScriptSeeded(): Promise<void> {
 // =============================================================================
 
 export async function asGetCompanySettings(): Promise<CompanySettings> {
-  await ensureAppsScriptSeeded();
-  const rows = await readTab(APPS_SCRIPT_TABS.SETTINGS);
+  const rows = await ensureAppsScriptSeeded();
   const r = rows.find((row) => row[0] === "default") || rows[0];
   if (!r) {
     return { ...STANDARD_COMPANY_SETTINGS, updatedAt: new Date().toISOString() };

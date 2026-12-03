@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   buildTechnicalDetailRows,
   formatDisplayDate,
@@ -19,25 +19,97 @@ interface CertificatePreviewProps {
   activePage?: 1 | 2 | "ALL";
 }
 
+function ScaledA4Frame({
+  compact,
+  children,
+}: {
+  compact: boolean;
+  children: React.ReactNode;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState<number>(compact ? 0.68 : 1);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) {
+        const widthScale = w / 794;
+        const heightScale =
+          typeof window !== "undefined"
+            ? Math.max(0.42, (window.innerHeight - 230) / 1123)
+            : 1;
+        setScale(Math.min(1, widthScale, heightScale));
+      }
+    };
+    update();
+
+    window.addEventListener("resize", update);
+    const ro =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [compact]);
+
+  if (!compact) {
+    return (
+      <div className="bg-white border border-slate-300 shadow-sm mx-auto w-full max-w-[794px] aspect-[210/297] p-4 sm:p-5 flex flex-col text-[#111] select-text">
+        {children}
+      </div>
+    );
+  }
+
+  const scaledW = Math.round(794 * scale);
+  const scaledH = Math.round(1123 * scale);
+
+  return (
+    <div ref={hostRef} className="w-full flex justify-center">
+      <div
+        className="relative overflow-hidden bg-white border border-slate-300 shadow-sm"
+        style={{ width: scaledW, height: scaledH }}
+      >
+        <div
+          className="bg-white p-4 flex flex-col text-[#111] select-text"
+          style={{
+            width: 794,
+            height: 1123,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PageChrome({
   payload,
   settings,
   pageNumber,
   totalPages,
+  compact = false,
   children,
 }: {
   payload: FatCertificatePayload;
   settings: CompanySettings;
   pageNumber: number;
   totalPages: number;
+  compact?: boolean;
   children: React.ReactNode;
 }) {
   const repDate = formatDisplayDate(payload.certificateDate);
 
   return (
-    <div className="bg-white border border-slate-300 shadow-sm mx-auto w-full max-w-[794px] min-h-[1123px] aspect-[210/297] p-3 sm:p-4 flex flex-col text-[#111] select-text">
+    <ScaledA4Frame compact={compact}>
       {/* Outer Black Frame matching full A4 Page */}
-      <div className="border border-black flex-1 flex flex-col justify-between p-2.5 sm:p-3">
+      <div className="border border-black flex-1 flex flex-col justify-between p-3">
         {/* Header Table — fixed 25% | 50% | 25% grid aligned with every table below */}
         <table className="w-full table-fixed border-collapse border border-black shrink-0">
           <tbody>
@@ -50,13 +122,13 @@ function PageChrome({
                 />
               </td>
               <td className="border border-black p-1 w-[50%] text-center align-middle">
-                <div className="font-bold text-[11px] sm:text-xs leading-tight tracking-tight uppercase">
+                <div className="font-bold text-xs leading-tight tracking-tight uppercase">
                   FACTORY ACCEPTANCE TEST
                   <br />
                   CERTIFICATE
                 </div>
               </td>
-              <td className="border border-black p-1 w-[25%] text-[8px] sm:text-[8.5px] font-bold leading-snug align-middle break-all">
+              <td className="border border-black p-1 w-[25%] text-[8.5px] font-bold leading-snug align-middle break-all">
                 <div>DOC NO:</div>
                 <div>{payload.docNo}</div>
                 <div>REP.DATE : {repDate}</div>
@@ -72,7 +144,7 @@ function PageChrome({
         </div>
 
         {/* Footer */}
-        <div className="pt-1 text-[7.5px] sm:text-[8px] font-bold leading-tight flex items-end justify-between gap-2 shrink-0">
+        <div className="pt-1 text-[8px] font-bold leading-tight flex items-end justify-between gap-2 shrink-0">
           <div>
             <div>{settings.footerLine1}</div>
             <div>
@@ -85,11 +157,11 @@ function PageChrome({
           </div>
         </div>
       </div>
-    </div>
+    </ScaledA4Frame>
   );
 }
 
-export default function CertificatePreview({
+const CertificatePreview = React.memo(function CertificatePreview({
   payload,
   settings,
   compact = false,
@@ -105,10 +177,16 @@ export default function CertificatePreview({
     : "text-[8px] sm:text-[8.5px] leading-tight";
 
   return (
-    <div className={`space-y-5 ${compact ? "text-[9px]" : ""}`}>
+    <div className="space-y-4">
       {/* PAGE 1: General Info, Technical Details, Test Detail, 1. General & Functional Checks */}
       {(activePage === "ALL" || activePage === 1) && (
-      <PageChrome payload={payload} settings={settings} pageNumber={1} totalPages={2}>
+      <PageChrome
+        payload={payload}
+        settings={settings}
+        pageNumber={1}
+        totalPages={2}
+        compact={compact}
+      >
         {/* General Information Table (25% | 25% | 25% | 25%) */}
         <table className={`w-full table-fixed border-collapse border border-black ${tableText}`}>
           <tbody>
@@ -315,7 +393,13 @@ export default function CertificatePreview({
 
       {/* PAGE 2: Routine Tests, High Voltage Test, Test Remarks, Signatures, Company Seal */}
       {(activePage === "ALL" || activePage === 2) && (
-      <PageChrome payload={payload} settings={settings} pageNumber={2} totalPages={2}>
+      <PageChrome
+        payload={payload}
+        settings={settings}
+        pageNumber={2}
+        totalPages={2}
+        compact={compact}
+      >
         <div>
           <div className="font-bold text-[10px] sm:text-[11px] underline mb-1.5">
             2. ROUTINE TESTS;
@@ -455,4 +539,6 @@ export default function CertificatePreview({
       )}
     </div>
   );
-}
+});
+
+export default CertificatePreview;

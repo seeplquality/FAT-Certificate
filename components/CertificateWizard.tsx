@@ -1,6 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -103,10 +111,21 @@ export default function CertificateWizard({
   const [previewPage, setPreviewPage] = useState<1 | 2>(1);
   const [showLivePreview, setShowLivePreview] = useState<boolean>(true);
   const [showRevisions, setShowRevisions] = useState<boolean>(false);
+  const [, startTransition] = useTransition();
+  const wizardTopRef = useRef<HTMLDivElement>(null);
+  const deferredPayload = useDeferredValue(payload);
 
-  const goToStep = (nextStep: 1 | 2 | 3) => {
+  const goToStep = (nextStep: 1 | 2 | 3, shouldScroll = false) => {
     setStep(nextStep);
-    setPreviewPage(nextStep === 3 ? 2 : 1);
+    startTransition(() => {
+      setPreviewPage(nextStep === 3 ? 2 : 1);
+    });
+    if (shouldScroll && wizardTopRef.current) {
+      const rect = wizardTopRef.current.getBoundingClientRect();
+      if (rect.top < 0) {
+        wizardTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
   };
 
   // Google Sheets & Excel upload state
@@ -253,10 +272,10 @@ export default function CertificateWizard({
     }
   }, [payload.certificateDate, payload.workOrderNo, repNoManual]);
 
-  // Debounced duplicate REP.NO check
+  // Debounced duplicate REP.NO check (skip on initial blank workOrderNo to avoid extra load)
   useEffect(() => {
     const rep = payload.repNo.trim();
-    if (!rep) {
+    if (!rep || !payload.workOrderNo.trim()) {
       setRepNoDuplicate(null);
       return;
     }
@@ -276,9 +295,9 @@ export default function CertificateWizard({
       } catch {
         // ignore
       }
-    }, 350);
+    }, 450);
     return () => clearTimeout(timer);
-  }, [payload.repNo, certificateId]);
+  }, [payload.repNo, payload.workOrderNo, certificateId]);
 
   // Cleanup PDF object URL on unmount
   useEffect(() => {
@@ -610,8 +629,8 @@ export default function CertificateWizard({
             : `Draft saved (${saved.repNo || "Untitled Draft"}).`,
       });
 
-      if (wasNew) {
-        router.replace(`/certificates/${saved.id}`);
+      if (wasNew && typeof window !== "undefined") {
+        window.history.replaceState(null, "", `/certificates/${saved.id}`);
       }
 
       if (targetStatus === "FINALIZED") {
@@ -826,7 +845,7 @@ export default function CertificateWizard({
           <button
             type="button"
             onClick={() => setShowLivePreview((p) => !p)}
-            className="xl:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             <Eye className="h-3.5 w-3.5" />
             {showLivePreview ? "Hide Preview" : "Preview"}
@@ -986,7 +1005,7 @@ export default function CertificateWizard({
       )}
 
       {/* 3-Step Indicator */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
+      <div ref={wizardTopRef} className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs scroll-mt-20">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
             {
@@ -1011,7 +1030,7 @@ export default function CertificateWizard({
                 key={s.num}
                 type="button"
                 onClick={() => goToStep(s.num)}
-                className={`text-left px-3.5 py-2.5 rounded-lg border transition-all ${
+                className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors ${
                   active
                     ? "bg-blue-600 text-white border-blue-600 shadow-xs"
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
@@ -1033,12 +1052,12 @@ export default function CertificateWizard({
 
       {/* Main Layout: Two-Column Studio (Form Left + Sticky Live Preview Right) */}
       <div
-        className={`grid gap-6 items-start ${
-          showLivePreview ? "xl:grid-cols-[1.08fr_0.92fr]" : "grid-cols-1"
+        className={`grid gap-5 items-start ${
+          showLivePreview ? "lg:grid-cols-[1.06fr_0.94fr]" : "grid-cols-1"
         }`}
       >
         {/* FORM PANEL */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           {/* =================================================================
               STEP 1 – CERTIFICATE INFORMATION
              ================================================================= */}
@@ -2518,7 +2537,7 @@ export default function CertificateWizard({
                   type="button"
                   disabled={step === 1}
                   onClick={() =>
-                    goToStep(step > 1 ? ((step - 1) as 1 | 2 | 3) : step)
+                    goToStep(step > 1 ? ((step - 1) as 1 | 2 | 3) : step, true)
                   }
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
                 >
@@ -2529,7 +2548,7 @@ export default function CertificateWizard({
                   type="button"
                   disabled={step === 3}
                   onClick={() =>
-                    goToStep(step < 3 ? ((step + 1) as 1 | 2 | 3) : step)
+                    goToStep(step < 3 ? ((step + 1) as 1 | 2 | 3) : step, true)
                   }
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
                 >
@@ -2648,8 +2667,8 @@ export default function CertificateWizard({
 
         {/* STICKY LIVE 2-PAGE DOCUMENT PREVIEW + CLOUD TRACEABILITY CARD */}
         {showLivePreview && (
-          <div className="xl:sticky xl:top-20 space-y-4">
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+          <div className="min-w-0 lg:sticky lg:top-20 space-y-4">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
                   <Eye className="h-4 w-4 text-blue-600" />
@@ -2665,8 +2684,8 @@ export default function CertificateWizard({
                     <button
                       key={tab.p}
                       type="button"
-                      onClick={() => setPreviewPage(tab.p)}
-                      className={`px-2.5 py-1 rounded-lg transition ${
+                      onClick={() => startTransition(() => setPreviewPage(tab.p))}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
                         previewPage === tab.p
                           ? "bg-white text-blue-700 shadow-xs"
                           : "text-slate-600 hover:text-slate-900"
@@ -2678,9 +2697,9 @@ export default function CertificateWizard({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-2 sm:p-3 max-h-[760px] overflow-y-auto">
+              <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-2 sm:p-2.5 max-h-[calc(100vh-145px)] overflow-y-auto overflow-x-hidden">
                 <CertificatePreview
-                  payload={payload}
+                  payload={deferredPayload}
                   settings={settings}
                   compact
                   activePage={previewPage}
