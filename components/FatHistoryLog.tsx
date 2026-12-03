@@ -12,6 +12,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Trash2,
 } from "lucide-react";
 import { CertificateRecord } from "@/lib/types";
 
@@ -29,6 +30,12 @@ export default function FatHistoryLog({
   const [collapsed, setCollapsed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    type: "success" | "warning" | "error";
+    text: string;
+  } | null>(null);
 
   async function refreshHistory() {
     setRefreshing(true);
@@ -55,6 +62,49 @@ export default function FatHistoryLog({
       }
     } finally {
       setDuplicatingId(null);
+    }
+  }
+
+  async function handleDelete(cert: CertificateRecord) {
+    setDeletingId(cert.id);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/certificates/${cert.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        driveTrashed?: number;
+        driveWarning?: string | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete certificate.");
+      }
+
+      setCertificates((prev) => prev.filter((item) => item.id !== cert.id));
+      setConfirmDeleteId(null);
+
+      if (data.driveWarning) {
+        setNotice({ type: "warning", text: data.driveWarning });
+      } else if (data.driveTrashed && data.driveTrashed > 0) {
+        setNotice({
+          type: "success",
+          text: `Deleted ${cert.repNo || "certificate"} and moved ${data.driveTrashed} Drive file(s) to Trash.`,
+        });
+      } else {
+        setNotice({
+          type: "success",
+          text: `Deleted ${cert.repNo || "certificate"} from FAT history.`,
+        });
+      }
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Delete failed.",
+      });
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -124,6 +174,27 @@ export default function FatHistoryLog({
 
       {!collapsed && (
         <div className="p-5 space-y-4">
+          {notice && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center justify-between gap-2 ${
+                notice.type === "error"
+                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                  : notice.type === "warning"
+                  ? "bg-amber-50 text-amber-900 border-amber-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              <span>{notice.text}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="font-bold opacity-60 hover:opacity-100"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -240,25 +311,65 @@ export default function FatHistoryLog({
                       </td>
                       <td className="px-3.5 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <Link
-                            href={`/certificates/${cert.id}`}
-                            className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100"
-                          >
-                            Open
-                          </Link>
-                          <button
-                            type="button"
-                            disabled={duplicatingId === cert.id}
-                            onClick={() => handleDuplicate(cert.id)}
-                            title="Duplicate into new draft"
-                            className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
-                          >
-                            {duplicatingId === cert.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                          </button>
+                          {confirmDeleteId === cert.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={deletingId === cert.id}
+                                onClick={() => handleDelete(cert)}
+                                className="px-2.5 py-1 rounded-md bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1"
+                              >
+                                {deletingId === cert.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3 w-3" />
+                                )}
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === cert.id}
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                href={`/certificates/${cert.id}`}
+                                className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100"
+                              >
+                                Open
+                              </Link>
+                              <button
+                                type="button"
+                                disabled={duplicatingId === cert.id}
+                                onClick={() => handleDuplicate(cert.id)}
+                                title="Duplicate into new draft"
+                                className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                              >
+                                {duplicatingId === cert.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(cert.id)}
+                                title={
+                                  cert.drivePdfUrl
+                                    ? "Delete from history & Google Drive"
+                                    : "Delete from history"
+                                }
+                                className="p-1.5 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 transition"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

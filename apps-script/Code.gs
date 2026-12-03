@@ -381,6 +381,26 @@ function doPost(e) {
       });
     }
 
+    if (action === "deleteDriveFiles") {
+      var ids = body.fileIds || [];
+      var trashed = 0;
+      var errors = [];
+      for (var df = 0; df < ids.length; df++) {
+        var fId = String(ids[df] || "").trim();
+        if (!fId) continue;
+        try {
+          var targetFile = DriveApp.getFileById(fId);
+          targetFile.setTrashed(true);
+          trashed++;
+        } catch (driveErr) {
+          errors.push(
+            fId + ": " + (driveErr && driveErr.message ? driveErr.message : String(driveErr))
+          );
+        }
+      }
+      return jsonOut_({ ok: true, data: { trashed: trashed, errors: errors } });
+    }
+
     return jsonOut_({ ok: false, error: "Unknown action: " + action });
   } catch (err) {
     return jsonOut_({

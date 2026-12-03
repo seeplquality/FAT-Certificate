@@ -711,7 +711,22 @@ export async function asUpdateCertificate(
   return updated;
 }
 
-export async function asDeleteCertificate(id: string): Promise<void> {
+export async function asDeleteCertificate(
+  id: string
+): Promise<{ driveTrashed: number; driveWarning: string | null }> {
+  const [cert, revisions] = await Promise.all([
+    asGetCertificateById(id),
+    asGetCertificateRevisions(id),
+  ]);
+
+  const driveFileIds = Array.from(
+    new Set(
+      [cert?.driveFileId, ...revisions.map((r) => r.driveFileId)].filter(
+        (v): v is string => Boolean(v && v.trim())
+      )
+    )
+  );
+
   await callAppsScript("deleteRowsByCol", {
     tab: APPS_SCRIPT_TABS.CERTIFICATES,
     colIdx: 0,
@@ -722,6 +737,31 @@ export async function asDeleteCertificate(id: string): Promise<void> {
     colIdx: 1,
     value: id,
   });
+
+  if (driveFileIds.length === 0) {
+    return { driveTrashed: 0, driveWarning: null };
+  }
+
+  try {
+    const res = await callAppsScript<{ trashed: number; errors?: string[] }>(
+      "deleteDriveFiles",
+      { fileIds: driveFileIds }
+    );
+    const errText =
+      res.errors && res.errors.length > 0 ? res.errors.join("; ") : null;
+    return {
+      driveTrashed: res.trashed || 0,
+      driveWarning: errText,
+    };
+  } catch (err) {
+    return {
+      driveTrashed: 0,
+      driveWarning:
+        err instanceof Error
+          ? `Deleted from history, but Google Drive delete failed (${err.message}). Ensure latest apps-script/Code.gs is deployed.`
+          : "Deleted from history, but Google Drive file removal failed.",
+    };
+  }
 }
 
 export async function asUploadPdfToDrive(input: {

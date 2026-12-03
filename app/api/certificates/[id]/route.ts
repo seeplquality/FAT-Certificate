@@ -132,6 +132,10 @@ export async function DELETE(
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
-  await deleteCertificate(id);
-  return NextResponse.json({ ok: true });
+  const result = await deleteCertificate(id);
+  return NextResponse.json({
+    ok: true,
+    driveTrashed: result.driveTrashed,
+    driveWarning: result.driveWarning,
+  });
 }

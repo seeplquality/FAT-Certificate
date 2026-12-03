@@ -561,12 +561,15 @@ export async function updateCertificate(
   return updated;
 }
 
-export async function deleteCertificate(id: string): Promise<void> {
+export async function deleteCertificate(
+  id: string
+): Promise<{ driveTrashed: number; driveWarning: string | null }> {
   if (getStorageMode() === "APPS_SCRIPT") return asDeleteCertificate(id);
   const db = readLocalDb();
   db.certificates = db.certificates.filter((c) => c.id !== id);
   db.revisions = db.revisions.filter((r) => r.certificateId !== id);
   writeLocalDb(db);
+  return { driveTrashed: 0, driveWarning: null };
 }
 
 export async function updateCertificateDriveLink(
