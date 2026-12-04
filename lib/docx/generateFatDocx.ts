@@ -77,14 +77,21 @@ const STANDARD_CELL_MARGINS = {
   right: 95,
 } as const;
 
+let cachedLogoBuffer: Buffer | null | undefined = undefined;
+
 function loadLogoBuffer(): Buffer | null {
+  if (cachedLogoBuffer !== undefined) return cachedLogoBuffer;
   const candidates = [
     path.join(process.cwd(), "public", "images", "seepl-logo.jpg"),
     path.join(process.cwd(), "public", "images", "seepl-logo.png"),
   ];
   for (const p of candidates) {
-    if (fs.existsSync(p)) return fs.readFileSync(p);
+    if (fs.existsSync(p)) {
+      cachedLogoBuffer = fs.readFileSync(p);
+      return cachedLogoBuffer;
+    }
   }
+  cachedLogoBuffer = null;
   return null;
 }
 

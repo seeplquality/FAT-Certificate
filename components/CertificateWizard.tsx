@@ -41,6 +41,7 @@ import ComboboxInput from "./ComboboxInput";
 import CertificatePreview from "./CertificatePreview";
 import SignaturePad from "./SignaturePad";
 import {
+  buildCertificateFileName,
   createDefaultPayload,
   createDefaultRoutineReadings,
   DROPDOWN_OPTIONS,
@@ -491,6 +492,28 @@ export default function CertificateWizard({
     }
   }
 
+  const pdfFileName = useMemo(
+    () =>
+      buildCertificateFileName({
+        repNo: payload.repNo,
+        workOrderNo: payload.workOrderNo,
+        panelDescription: payload.panelDescription,
+        ext: "pdf",
+      }),
+    [payload.repNo, payload.workOrderNo, payload.panelDescription]
+  );
+
+  const docxFileName = useMemo(
+    () =>
+      buildCertificateFileName({
+        repNo: payload.repNo,
+        workOrderNo: payload.workOrderNo,
+        panelDescription: payload.panelDescription,
+        ext: "docx",
+      }),
+    [payload.repNo, payload.workOrderNo, payload.panelDescription]
+  );
+
   async function handleDownloadDocx() {
     setDocxGenerating(true);
     setBanner(null);
@@ -506,10 +529,9 @@ export default function CertificateWizard({
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
-      const safeRep = (payload.repNo || "Draft").replace(/[^a-zA-Z0-9_-]+/g, "_");
       const link = document.createElement("a");
       link.href = url;
-      link.download = `SEEPL_FAT_${safeRep}.docx`;
+      link.download = docxFileName;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -525,7 +547,7 @@ export default function CertificateWizard({
     }
   }
 
-  async function openPdfPreviewFromPayload() {
+  async function openPdfPreviewFromPayload(triggerDownload = false) {
     setPdfGenerating(true);
     setBanner(null);
     try {
@@ -542,6 +564,14 @@ export default function CertificateWizard({
       if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
       const url = URL.createObjectURL(blob);
       setPdfPreviewUrl(url);
+      if (triggerDownload) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = pdfFileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
     } catch (err) {
       setBanner({
         type: "error",
@@ -577,7 +607,13 @@ export default function CertificateWizard({
         : "/api/certificates";
       const method = certificateId ? "PUT" : "POST";
 
-      const res = await fetch(endpoint, {
+      // Start instant PDF generation/download in parallel with Sheets + Drive persistence
+      const pdfTask =
+        targetStatus === "FINALIZED"
+          ? openPdfPreviewFromPayload(true)
+          : Promise.resolve();
+
+      const saveResTask = fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -586,6 +622,8 @@ export default function CertificateWizard({
           changeNote: changeNote.trim() || undefined,
         }),
       });
+
+      const [, res] = await Promise.all([pdfTask, saveResTask]);
 
       const data = (await res.json()) as {
         certificate?: CertificateRecord;
@@ -625,16 +663,12 @@ export default function CertificateWizard({
               ? `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}), but Google Drive archival warned: ${data.driveWarning}`
               : saved.drivePdfUrl
               ? `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and saved to Google Drive.`
-              : `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and PDF ready.`
+              : `Certificate ${saved.repNo} finalized (Rev ${saved.currentRevision}) and PDF downloaded.`
             : `Draft saved (${saved.repNo || "Untitled Draft"}).`,
       });
 
       if (wasNew && typeof window !== "undefined") {
         window.history.replaceState(null, "", `/certificates/${saved.id}`);
-      }
-
-      if (targetStatus === "FINALIZED") {
-        await openPdfPreviewFromPayload();
       }
     } catch (err) {
       setBanner({
@@ -877,7 +911,7 @@ export default function CertificateWizard({
 
           <button
             type="button"
-            onClick={openPdfPreviewFromPayload}
+            onClick={() => openPdfPreviewFromPayload(false)}
             disabled={pdfGenerating}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition disabled:opacity-60"
           >
@@ -2591,7 +2625,7 @@ export default function CertificateWizard({
                   <button
                     type="button"
                     disabled={pdfGenerating}
-                    onClick={openPdfPreviewFromPayload}
+                    onClick={() => openPdfPreviewFromPayload(false)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
                   >
                     {pdfGenerating ? (
@@ -2642,7 +2676,7 @@ export default function CertificateWizard({
                 <span>
                   File:{" "}
                   <strong className="text-slate-700">
-                    SEEPL_FAT_{(payload.repNo || "Draft").replace(/[^a-zA-Z0-9_-]+/g, "_")}.pdf
+                    {pdfFileName}
                   </strong>
                 </span>
                 {drivePdfUrl && (
@@ -2747,10 +2781,7 @@ export default function CertificateWizard({
               <div className="flex items-center gap-2">
                 <a
                   href={pdfPreviewUrl}
-                  download={`SEEPL_FAT_${(payload.repNo || "Draft").replace(
-                    /[^a-zA-Z0-9_-]+/g,
-                    "_"
-                  )}.pdf`}
+                  download={pdfFileName}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0f2b4c] text-white text-xs font-semibold hover:bg-[#173a66]"
                 >
                   <Download className="h-3.5 w-3.5" />

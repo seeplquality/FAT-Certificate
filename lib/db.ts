@@ -129,6 +129,35 @@ export async function getCompanySettings(): Promise<CompanySettings> {
   return readLocalDb().companySettings;
 }
 
+/**
+ * Fast settings lookup for preview/download endpoints: returns cached/live settings
+ * within `maxWaitMs`, falling back cleanly to `STANDARD_COMPANY_SETTINGS` if a cold
+ * Apps Script roundtrip is slower so PDF/DOCX downloads don't hang.
+ */
+export async function getCompanySettingsFast(
+  maxWaitMs = 600
+): Promise<CompanySettings> {
+  const mode = getStorageMode();
+  if (mode !== "APPS_SCRIPT") {
+    if (mode === "LOCAL_FILE") return readLocalDb().companySettings;
+    return { ...STANDARD_COMPANY_SETTINGS, updatedAt: new Date().toISOString() };
+  }
+  const fallback: CompanySettings = {
+    ...STANDARD_COMPANY_SETTINGS,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    return await Promise.race([
+      asGetCompanySettings(),
+      new Promise<CompanySettings>((resolve) =>
+        setTimeout(() => resolve(fallback), maxWaitMs)
+      ),
+    ]);
+  } catch {
+    return fallback;
+  }
+}
+
 export async function updateCompanySettings(
   patch: Partial<CompanySettings>,
   updatedBy: string

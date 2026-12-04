@@ -16,6 +16,7 @@ import {
   updateCertificateDriveLink,
 } from "../lib/db";
 import {
+  buildCertificateFileName,
   buildTechnicalDetailRows,
   createDefaultPayload,
   DROPDOWN_OPTIONS,
@@ -53,6 +54,23 @@ describe("REP.NO Normalization & Generation", () => {
     assert.ok(DROPDOWN_OPTIONS.sheetThickness.includes("1.6 mm / 2.0 mm"));
     assert.ok(
       DROPDOWN_OPTIONS.sheetThickness.includes("1.6mm / 2.0 mm / 3.0 mm")
+    );
+    assert.equal(
+      buildCertificateFileName({
+        repNo: "202612P127",
+        panelDescription: "UPS 02 OUT PANEL",
+        ext: "pdf",
+      }),
+      "SEEPL_FAT_202612P127_UPS_02_OUT_PANEL.pdf"
+    );
+    assert.equal(
+      buildCertificateFileName({
+        repNo: "202612P127",
+        panelDescription: "MAIN PCC PANEL",
+        revision: 2,
+        ext: "docx",
+      }),
+      "SEEPL_FAT_202612P127_MAIN_PCC_PANEL_R2.docx"
     );
   });
 

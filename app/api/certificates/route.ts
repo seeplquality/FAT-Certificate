@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { suggestUniqueRepNo } from "@/lib/defaults";
+import { buildCertificateFileName, suggestUniqueRepNo } from "@/lib/defaults";
 import { archiveCertificatePdfToDrive } from "@/lib/drive-sync";
 import {
   createCertificate,
   findDuplicateRepNo,
   getAllRepNos,
+  getCompanySettingsFast,
   getDashboardStats,
   listCertificates,
 } from "@/lib/db";
+import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
 import { CertificateStatus } from "@/lib/types";
 import {
   certificatePayloadSchema,
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest) {
   if (checkRepNo) {
     const excludeId = sp.get("excludeId") || undefined;
     const existing = await findDuplicateRepNo(checkRepNo, excludeId);
-    const allRepNos = await getAllRepNos();
+    const allRepNos = existing ? await getAllRepNos() : [];
     const suggestedRepNo = existing
       ? suggestUniqueRepNo(checkRepNo, allRepNos)
       : checkRepNo;
@@ -110,23 +112,45 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (status === "FINALIZED") {
+      // Pre-generate PDF in parallel with DB creation to cut Drive upload latency
+      const pdfPromise = getCompanySettingsFast().then((settings) =>
+        generateFatPdfBuffer(payload, settings)
+      );
+      const [created, precomputedPdfBuffer] = await Promise.all([
+        createCertificate({
+          payload,
+          status,
+          userEmail: auth.user.email,
+          changeNote: body.changeNote,
+        }),
+        pdfPromise,
+      ]);
+
+      const archived = await archiveCertificatePdfToDrive(created, {
+        precomputedPdfBuffer,
+      });
+      return NextResponse.json(
+        {
+          certificate: archived.certificate,
+          driveWarning: archived.warning,
+          fileName: buildCertificateFileName({
+            repNo: payload.repNo,
+            workOrderNo: payload.workOrderNo,
+            panelDescription: payload.panelDescription,
+            ext: "pdf",
+          }),
+        },
+        { status: 201 }
+      );
+    }
+
     const created = await createCertificate({
       payload,
       status,
       userEmail: auth.user.email,
       changeNote: body.changeNote,
     });
-
-    if (status === "FINALIZED") {
-      const archived = await archiveCertificatePdfToDrive(created);
-      return NextResponse.json(
-        {
-          certificate: archived.certificate,
-          driveWarning: archived.warning,
-        },
-        { status: 201 }
-      );
-    }
 
     return NextResponse.json({ certificate: created }, { status: 201 });
   } catch (err) {

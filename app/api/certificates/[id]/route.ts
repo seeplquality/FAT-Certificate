@@ -8,8 +8,10 @@ import {
   getAllRepNos,
   getCertificateById,
   getCertificateRevisions,
+  getCompanySettingsFast,
   updateCertificate,
 } from "@/lib/db";
+import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
 import { CertificateStatus } from "@/lib/types";
 import {
   certificatePayloadSchema,
@@ -97,24 +99,41 @@ export async function PUT(
       }
     }
 
+    if (nextStatus === "FINALIZED") {
+      // Pre-generate PDF in parallel with DB update so Drive upload starts immediately
+      const pdfPromise = getCompanySettingsFast().then((settings) =>
+        generateFatPdfBuffer(parsed.data, settings)
+      );
+      const [updated, precomputedPdfBuffer] = await Promise.all([
+        updateCertificate(id, {
+          payload: parsed.data,
+          status: nextStatus,
+          userEmail: auth.user.email,
+          changeNote: body.changeNote,
+        }),
+        pdfPromise,
+      ]);
+
+      const archived = await archiveCertificatePdfToDrive(updated, {
+        precomputedPdfBuffer,
+      });
+      const revisions = await getCertificateRevisions(id);
+      return NextResponse.json({
+        certificate: archived.certificate,
+        revisions,
+        driveWarning: archived.warning,
+      });
+    }
+
     const updated = await updateCertificate(id, {
       payload: parsed.data,
       status: nextStatus,
       userEmail: auth.user.email,
       changeNote: body.changeNote,
     });
-    let finalCert = updated;
-    let driveWarning: string | null = null;
-    if (nextStatus === "FINALIZED") {
-      const archived = await archiveCertificatePdfToDrive(updated);
-      finalCert = archived.certificate;
-      driveWarning = archived.warning;
-    }
-    const revisions = await getCertificateRevisions(id);
     return NextResponse.json({
-      certificate: finalCert,
-      revisions,
-      driveWarning,
+      certificate: updated,
+      driveWarning: null,
     });
   } catch (err) {
     return NextResponse.json(

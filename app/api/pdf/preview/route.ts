@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { getCompanySettings } from "@/lib/db";
+import { getCompanySettingsFast } from "@/lib/db";
+import { buildCertificateFileName } from "@/lib/defaults";
 import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
 import { certificatePayloadSchema } from "@/lib/validation";
 
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   if ("error" in auth) return auth.error;
 
   try {
-    const body = (await req.json()) as { payload?: unknown };
+    const body = (await req.json()) as { payload?: unknown; download?: boolean };
     const parsed = certificatePayloadSchema.safeParse(body.payload);
     if (!parsed.success) {
       return NextResponse.json(
@@ -23,14 +24,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const settings = await getCompanySettings();
+    const settings = await getCompanySettingsFast();
     const pdfBuffer = await generateFatPdfBuffer(parsed.data, settings);
+    const fileName = buildCertificateFileName({
+      repNo: parsed.data.repNo,
+      workOrderNo: parsed.data.workOrderNo,
+      panelDescription: parsed.data.panelDescription,
+      ext: "pdf",
+    });
+    const disposition = body.download ? "attachment" : "inline";
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": 'inline; filename="SEEPL_FAT_Preview.pdf"',
+        "Content-Disposition": `${disposition}; filename="${fileName}"`,
         "Cache-Control": "no-store",
       },
     });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { getCertificateById, getCertificateRevisions } from "@/lib/db";
+import { getCertificateById } from "@/lib/db";
 import { archiveCertificatePdfToDrive } from "@/lib/drive-sync";
 
 export async function POST(
@@ -20,10 +20,8 @@ export async function POST(
     const result = await archiveCertificatePdfToDrive(cert, {
       throwOnUnconfigured: true,
     });
-    const revisions = await getCertificateRevisions(id);
     return NextResponse.json({
       certificate: result.certificate,
-      revisions,
     });
   } catch (err) {
     return NextResponse.json(

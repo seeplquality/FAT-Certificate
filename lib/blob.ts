@@ -77,6 +77,12 @@ export async function uploadImageAsset(input: {
   });
 }
 
+const assetBufferCache = new Map<
+  string,
+  { value: { buffer: Buffer; mimeType: string }; expiresAt: number }
+>();
+const ASSET_CACHE_TTL_MS = 5 * 60_000;
+
 export async function resolveAssetBuffer(
   assetId: string | null | undefined
 ): Promise<{ buffer: Buffer; mimeType: string } | null> {
@@ -92,11 +98,21 @@ export async function resolveAssetBuffer(
     };
   }
 
+  const cached = assetBufferCache.get(assetId);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.value;
+  }
+
   const asset = await getAssetWithData(assetId);
   if (!asset?.dataBase64) return null;
 
-  return {
+  const resolved = {
     buffer: Buffer.from(asset.dataBase64, "base64"),
     mimeType: asset.mimeType,
   };
+  assetBufferCache.set(assetId, {
+    value: resolved,
+    expiresAt: Date.now() + ASSET_CACHE_TTL_MS,
+  });
+  return resolved;
 }

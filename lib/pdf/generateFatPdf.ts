@@ -33,22 +33,34 @@ const COL_75 = CONTENT_WIDTH * 0.75; // 395.46
 const RT_COL1 = CONTENT_WIDTH * 0.11; // 58.00
 const RT_COL2 = COL_25 - RT_COL1; // 73.82 (RT_COL1 + RT_COL2 === COL_25)
 
-function resolveFontPath(fileName: string): string {
+const cachedFontBuffers = new Map<string, Buffer>();
+let cachedLogoBuffer: Buffer | null | undefined = undefined;
+
+function getFontBuffer(fileName: string): Buffer {
+  const cached = cachedFontBuffers.get(fileName);
+  if (cached) return cached;
   const bundled = path.join(process.cwd(), "assets", "fonts", fileName);
-  if (fs.existsSync(bundled)) return bundled;
-  return path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf", fileName);
+  const resolved = fs.existsSync(bundled)
+    ? bundled
+    : path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf", fileName);
+  const buf = fs.readFileSync(resolved);
+  cachedFontBuffers.set(fileName, buf);
+  return buf;
 }
 
 function loadLogoBuffer(): Buffer | null {
+  if (cachedLogoBuffer !== undefined) return cachedLogoBuffer;
   const candidates = [
     path.join(process.cwd(), "public", "images", "seepl-logo.jpg"),
     path.join(process.cwd(), "public", "images", "seepl-logo.png"),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) {
-      return fs.readFileSync(p);
+      cachedLogoBuffer = fs.readFileSync(p);
+      return cachedLogoBuffer;
     }
   }
+  cachedLogoBuffer = null;
   return null;
 }
 
@@ -306,8 +318,8 @@ export async function generateFatPdfBuffer(
     },
   });
 
-  doc.registerFont("Body", resolveFontPath("DejaVuSans.ttf"));
-  doc.registerFont("BodyBold", resolveFontPath("DejaVuSans-Bold.ttf"));
+  doc.registerFont("Body", getFontBuffer("DejaVuSans.ttf"));
+  doc.registerFont("BodyBold", getFontBuffer("DejaVuSans-Bold.ttf"));
 
   const chunks: Buffer[] = [];
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));

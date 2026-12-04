@@ -103,6 +103,12 @@ export async function callAppsScript<T = unknown>(
     invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.ASSETS);
   } else if (action === "updateRevisionRow") {
     invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.REVISIONS);
+  } else if (
+    action === "saveCertificateBundle" ||
+    action === "uploadPdfToDrive"
+  ) {
+    invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.CERTIFICATES);
+    invalidateAppsScriptTabCache(APPS_SCRIPT_TABS.REVISIONS);
   }
 
   return parsed.data as T;
@@ -535,6 +541,8 @@ export async function asGetCertificateRevisions(
     .sort((a, b) => b.revisionNumber - a.revisionNumber);
 }
 
+let supportsBundleAction = true;
+
 export async function asCreateCertificate(input: {
   payload: FatCertificatePayload;
   status: CertificateStatus;
@@ -578,28 +586,51 @@ export async function asCreateCertificate(input: {
       ? "Initial finalized release"
       : "Initial draft saved");
 
+  const certRow = certToRow(record);
+  const revRow = [
+    crypto.randomUUID(),
+    id,
+    "1",
+    record.status,
+    record.repNo,
+    record.workOrderNo,
+    changeNote,
+    JSON.stringify(record.payload),
+    input.userEmail,
+    now,
+    "",
+    "",
+  ];
+
+  if (supportsBundleAction) {
+    try {
+      await callAppsScript("saveCertificateBundle", {
+        certificateId: id,
+        certificateRow: certRow,
+        revisionNumber: 1,
+        revisionAction: "append",
+        revisionRow: revRow,
+      });
+      return record;
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message.toLowerCase().includes("unknown action")
+      ) {
+        supportsBundleAction = false;
+      } else {
+        throw err;
+      }
+    }
+  }
+
   await callAppsScript("appendRows", {
     tab: APPS_SCRIPT_TABS.CERTIFICATES,
-    rows: [certToRow(record)],
+    rows: [certRow],
   });
   await callAppsScript("appendRows", {
     tab: APPS_SCRIPT_TABS.REVISIONS,
-    rows: [
-      [
-        crypto.randomUUID(),
-        id,
-        "1",
-        record.status,
-        record.repNo,
-        record.workOrderNo,
-        changeNote,
-        JSON.stringify(record.payload),
-        input.userEmail,
-        now,
-        "",
-        "",
-      ],
-    ],
+    rows: [revRow],
   });
 
   return record;
@@ -653,58 +684,91 @@ export async function asUpdateCertificate(
     updatedAt: now,
   };
 
-  await callAppsScript("updateRowById", {
-    tab: APPS_SCRIPT_TABS.CERTIFICATES,
-    idCol: 0,
-    matchId: id,
-    row: certToRow(updated),
-  });
+  const certRow = certToRow(updated);
+  const revNote =
+    input.changeNote ||
+    (existing.status === "FINALIZED"
+      ? `Revision ${nextRevision} saved`
+      : "Certificate finalized");
+
+  let revRow: string[];
+  const revAction = shouldIncrementRevision ? "append" : "update";
 
   if (shouldIncrementRevision) {
-    await callAppsScript("appendRows", {
-      tab: APPS_SCRIPT_TABS.REVISIONS,
-      rows: [
-        [
-          crypto.randomUUID(),
-          id,
-          String(nextRevision),
-          updated.status,
-          updated.repNo,
-          updated.workOrderNo,
-          input.changeNote ||
-            (existing.status === "FINALIZED"
-              ? `Revision ${nextRevision} saved`
-              : "Certificate finalized"),
-          JSON.stringify(updated.payload),
-          input.userEmail,
-          now,
-          "",
-          "",
-        ],
-      ],
-    });
+    revRow = [
+      crypto.randomUUID(),
+      id,
+      String(nextRevision),
+      updated.status,
+      updated.repNo,
+      updated.workOrderNo,
+      revNote,
+      JSON.stringify(updated.payload),
+      input.userEmail,
+      now,
+      "",
+      "",
+    ];
   } else {
     const revRows = await readTab(APPS_SCRIPT_TABS.REVISIONS);
     const existingRev = revRows.find(
       (r) => r[1] === id && Number(r[2]) === nextRevision
     );
+    revRow = [
+      existingRev?.[0] || crypto.randomUUID(),
+      id,
+      String(nextRevision),
+      updated.status,
+      updated.repNo,
+      updated.workOrderNo,
+      existingRev?.[6] || "Initial draft saved",
+      JSON.stringify(updated.payload),
+      input.userEmail,
+      now,
+      existingRev?.[10] || "",
+      existingRev?.[11] || "",
+    ];
+  }
+
+  if (supportsBundleAction) {
+    try {
+      await callAppsScript("saveCertificateBundle", {
+        certificateId: id,
+        certificateRow: certRow,
+        revisionNumber: nextRevision,
+        revisionAction: revAction,
+        revisionRow: revRow,
+      });
+      return updated;
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message.toLowerCase().includes("unknown action")
+      ) {
+        supportsBundleAction = false;
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  await callAppsScript("updateRowById", {
+    tab: APPS_SCRIPT_TABS.CERTIFICATES,
+    idCol: 0,
+    matchId: id,
+    row: certRow,
+  });
+
+  if (shouldIncrementRevision) {
+    await callAppsScript("appendRows", {
+      tab: APPS_SCRIPT_TABS.REVISIONS,
+      rows: [revRow],
+    });
+  } else {
     await callAppsScript("updateRevisionRow", {
       certificateId: id,
       revisionNumber: nextRevision,
-      row: [
-        existingRev?.[0] || crypto.randomUUID(),
-        id,
-        String(nextRevision),
-        updated.status,
-        updated.repNo,
-        updated.workOrderNo,
-        existingRev?.[6] || "Initial draft saved",
-        JSON.stringify(updated.payload),
-        input.userEmail,
-        now,
-        existingRev?.[10] || "",
-        existingRev?.[11] || "",
-      ],
+      row: revRow,
     });
   }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { getCompanySettings } from "@/lib/db";
+import { getCompanySettingsFast } from "@/lib/db";
+import { buildCertificateFileName } from "@/lib/defaults";
 import { generateFatDocxBuffer } from "@/lib/docx/generateFatDocx";
 import { certificatePayloadSchema } from "@/lib/validation";
 
@@ -23,20 +24,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const settings = await getCompanySettings();
+    const settings = await getCompanySettingsFast();
     const docxBuffer = await generateFatDocxBuffer(parsed.data, settings);
-    const safeBase = (
-      parsed.data.repNo ||
-      parsed.data.workOrderNo ||
-      "Certificate"
-    ).replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const fileName = buildCertificateFileName({
+      repNo: parsed.data.repNo,
+      workOrderNo: parsed.data.workOrderNo,
+      panelDescription: parsed.data.panelDescription,
+      ext: "docx",
+    });
 
     return new NextResponse(new Uint8Array(docxBuffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "Content-Disposition": `attachment; filename="SEEPL_FAT_${safeBase}.docx"`,
+        "Content-Disposition": `attachment; filename="${fileName}"`,
         "Cache-Control": "no-store",
       },
     });

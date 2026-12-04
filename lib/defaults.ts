@@ -235,6 +235,47 @@ export function suggestUniqueRepNo(baseRepNo: string, existingRepNos: string[]):
   return `${baseRepNo}-${counter}`;
 }
 
+function sanitizeFileSegment(val: string | null | undefined): string {
+  if (!val) return "";
+  return val
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Formats certificate download/archive filenames as:
+ * `SEEPL_FAT_<repNoOrWorkOrder>_<panelName>[_R<rev>].<ext>`
+ * Spaces inside panel names are converted cleanly to `_`.
+ */
+export function buildCertificateFileName(input: {
+  repNo?: string | null;
+  workOrderNo?: string | null;
+  panelDescription?: string | null;
+  ext: "pdf" | "docx";
+  revision?: string | number | null;
+  fallbackId?: string | null;
+}): string {
+  const woPart =
+    sanitizeFileSegment(input.repNo) ||
+    sanitizeFileSegment(input.workOrderNo) ||
+    sanitizeFileSegment(input.fallbackId) ||
+    "Draft";
+  const panelPart = sanitizeFileSegment(input.panelDescription);
+  const revPart =
+    input.revision !== undefined &&
+    input.revision !== null &&
+    String(input.revision).trim()
+      ? `_R${String(input.revision).trim().replace(/^R/i, "")}`
+      : "";
+  const base = panelPart
+    ? `SEEPL_FAT_${woPart}_${panelPart}`
+    : `SEEPL_FAT_${woPart}`;
+  return `${base}${revPart}.${input.ext}`;
+}
+
 export function createDefaultPayload(
   settings?: Partial<CompanySettings>
 ): FatCertificatePayload {

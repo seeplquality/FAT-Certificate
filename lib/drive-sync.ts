@@ -1,11 +1,15 @@
 import { asUploadPdfToDrive, isAppsScriptConfigured } from "./apps-script";
-import { getCompanySettings } from "./db";
+import { getCompanySettingsFast } from "./db";
+import { buildCertificateFileName } from "./defaults";
 import { generateFatPdfBuffer } from "./pdf/generateFatPdf";
 import { CertificateRecord } from "./types";
 
 export async function archiveCertificatePdfToDrive(
   cert: CertificateRecord,
-  options: { throwOnUnconfigured?: boolean } = {}
+  options: {
+    throwOnUnconfigured?: boolean;
+    precomputedPdfBuffer?: Buffer;
+  } = {}
 ): Promise<{
   certificate: CertificateRecord;
   uploaded: boolean;
@@ -21,13 +25,19 @@ export async function archiveCertificatePdfToDrive(
   }
 
   try {
-    const settings = await getCompanySettings();
-    const pdfBuffer = await generateFatPdfBuffer(cert.payload, settings);
-    const safeBase = (cert.repNo || cert.workOrderNo || cert.id).replace(
-      /[^a-zA-Z0-9_-]+/g,
-      "_"
-    );
-    const fileName = `SEEPL_FAT_${safeBase}_R${cert.currentRevision}.pdf`;
+    let pdfBuffer = options.precomputedPdfBuffer;
+    if (!pdfBuffer) {
+      const settings = await getCompanySettingsFast();
+      pdfBuffer = await generateFatPdfBuffer(cert.payload, settings);
+    }
+    const fileName = buildCertificateFileName({
+      repNo: cert.repNo,
+      workOrderNo: cert.workOrderNo,
+      panelDescription: cert.panelDescription,
+      revision: cert.currentRevision,
+      ext: "pdf",
+      fallbackId: cert.id,
+    });
 
     const uploaded = await asUploadPdfToDrive({
       pdfBuffer,

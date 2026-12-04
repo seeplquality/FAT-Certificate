@@ -3,8 +3,9 @@ import { requireAuth } from "@/lib/auth";
 import {
   getCertificateById,
   getCertificateRevisions,
-  getCompanySettings,
+  getCompanySettingsFast,
 } from "@/lib/db";
+import { buildCertificateFileName } from "@/lib/defaults";
 import { generateFatPdfBuffer } from "@/lib/pdf/generateFatPdf";
 
 export const dynamic = "force-dynamic";
@@ -17,32 +18,39 @@ export async function GET(
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
-  const cert = await getCertificateById(id);
+  const revParam = req.nextUrl.searchParams.get("rev");
+  const [cert, settings, revisions] = await Promise.all([
+    getCertificateById(id),
+    getCompanySettingsFast(),
+    revParam ? getCertificateRevisions(id) : Promise.resolve([]),
+  ]);
   if (!cert) {
     return NextResponse.json({ error: "Certificate not found." }, { status: 404 });
   }
 
-  const revParam = req.nextUrl.searchParams.get("rev");
   let payload = cert.payload;
-  let revLabel = `R${cert.currentRevision}`;
+  let revNum = cert.currentRevision;
 
   if (revParam) {
-    const revNum = Number(revParam);
-    const revisions = await getCertificateRevisions(id);
-    const matched = revisions.find((r) => r.revisionNumber === revNum);
+    const targetRev = Number(revParam);
+    const matched = revisions.find((r) => r.revisionNumber === targetRev);
     if (matched) {
       payload = matched.payload;
-      revLabel = `R${matched.revisionNumber}`;
+      revNum = matched.revisionNumber;
     }
   }
 
-  const settings = await getCompanySettings();
   const pdfBuffer = await generateFatPdfBuffer(payload, settings);
 
   const download = req.nextUrl.searchParams.get("download") === "1";
-  const safeFileBase = (payload.repNo || payload.workOrderNo || cert.id)
-    .replace(/[^a-zA-Z0-9_-]+/g, "_");
-  const fileName = `SEEPL_FAT_${safeFileBase}_${revLabel}.pdf`;
+  const fileName = buildCertificateFileName({
+    repNo: payload.repNo,
+    workOrderNo: payload.workOrderNo,
+    panelDescription: payload.panelDescription,
+    revision: revNum,
+    ext: "pdf",
+    fallbackId: cert.id,
+  });
 
   return new NextResponse(new Uint8Array(pdfBuffer), {
     status: 200,

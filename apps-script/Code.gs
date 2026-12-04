@@ -401,6 +401,71 @@ function doPost(e) {
       return jsonOut_({ ok: true, data: { trashed: trashed, errors: errors } });
     }
 
+    if (action === "saveCertificateBundle") {
+      var certSheetB = getOrCreateTab_(ss, TABS.CERTIFICATES);
+      var revSheetB = getOrCreateTab_(ss, TABS.REVISIONS);
+      var certRowB = body.certificateRow;
+      var revRowB = body.revisionRow;
+      var certIdB = String(body.certificateId || "");
+      var revNumB = Number(body.revisionNumber || 1);
+      var revAction = String(body.revisionAction || "append");
+
+      var cRowsB = readDataRows_(certSheetB);
+      var cFound = -1;
+      for (var ciB = 0; ciB < cRowsB.length; ciB++) {
+        if (String(cRowsB[ciB][0]) === certIdB) {
+          cFound = ciB;
+          break;
+        }
+      }
+      if (cFound >= 0) {
+        certSheetB
+          .getRange(cFound + 2, 1, 1, certRowB.length)
+          .setNumberFormat("@")
+          .setValues([certRowB]);
+      } else {
+        var cIns = certSheetB.getLastRow() + 1;
+        certSheetB
+          .getRange(cIns, 1, 1, certRowB.length)
+          .setNumberFormat("@")
+          .setValues([certRowB]);
+      }
+
+      if (revAction === "update") {
+        var rRowsB = readDataRows_(revSheetB);
+        var rFound = -1;
+        for (var riB = 0; riB < rRowsB.length; riB++) {
+          if (
+            String(rRowsB[riB][1]) === certIdB &&
+            Number(rRowsB[riB][2]) === revNumB
+          ) {
+            rFound = riB;
+            break;
+          }
+        }
+        if (rFound >= 0) {
+          revSheetB
+            .getRange(rFound + 2, 1, 1, revRowB.length)
+            .setNumberFormat("@")
+            .setValues([revRowB]);
+        } else {
+          var rInsU = revSheetB.getLastRow() + 1;
+          revSheetB
+            .getRange(rInsU, 1, 1, revRowB.length)
+            .setNumberFormat("@")
+            .setValues([revRowB]);
+        }
+      } else {
+        var rInsA = revSheetB.getLastRow() + 1;
+        revSheetB
+          .getRange(rInsA, 1, 1, revRowB.length)
+          .setNumberFormat("@")
+          .setValues([revRowB]);
+      }
+
+      return jsonOut_({ ok: true, data: { saved: true } });
+    }
+
     return jsonOut_({ ok: false, error: "Unknown action: " + action });
   } catch (err) {
     return jsonOut_({
