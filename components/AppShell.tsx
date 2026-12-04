@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { UserRole } from "@/lib/types";
+import PwaInstallButton from "@/components/PwaInstallButton";
 
 export interface AppShellUser {
   userId: string;
@@ -56,12 +57,11 @@ export default function AppShell({
             </div>
           </Link>
 
-          {/* Right Status */}
-          {headerRight && (
-            <div className="flex items-center gap-2 shrink-0">
-              {headerRight}
-            </div>
-          )}
+          {/* Right Status & PWA Install */}
+          <div className="flex items-center gap-2 shrink-0">
+            <PwaInstallButton />
+            {headerRight}
+          </div>
         </div>
       </header>
 
